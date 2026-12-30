@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">高德导航 HUD 投屏</string>
+    <string name="role_collector">车机采集端（读取高德）</string>
+    <string name="role_display">HUD 显示端（接收投屏）</string>
+    <string name="role_all">一体模式（本机采集并显示）</string>
+    <string name="hint_host">车机 IP 地址（关闭自动发现时填写）</string>
+    <string name="hint_port">端口，默认 8899</string>
+    <string name="btn_start">应用设置</string>
+    <string name="btn_stop">停止</string>
+    <string name="btn_retry">重新连接</string>
+    <string name="btn_settings">设置</string>
+    <string name="label_status">状态</string>
+    <string name="notify_title">高德导航 HUD 投屏运行中</string>
+    <string name="demo_mode">演示数据模式（无高德时用于 HUD 联调）</string>
+    <string name="label_amap_source">高德地图来源（留空自动识别）</string>
+    <string name="hint_amap_package">包名，如 com.autonavi.amapauto</string>
+    <string name="btn_scan_amap">扫描高德</string>
+    <string name="auto_start_mode">自动运行（开机通电或打开应用时自动按当前角色启动）</string>
+    <string name="auto_discover_mode">局域网自动发现（免填车机 IP，自动连接采集端）</string>
+</resources>

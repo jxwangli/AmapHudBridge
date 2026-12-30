@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>高德导航 HUD 投屏 · 功能演示</title>
+<style>
+:root{--bg:#0e1217;--panel:#171d25;--line:#2b3542;--txt:#e8eef5;--muted:#9aa8b8;--green:#4ce8a8;--blue:#4da3ff;--red:#ff4d4f;--amber:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;padding:20px}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:0 0 10px;color:var(--txt)}
+.sub{color:var(--muted);margin:0 0 16px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:8px 14px;cursor:pointer;font-size:13px}
+.tab.on{border-color:var(--green);color:var(--green);background:#12231d}
+.grid{display:grid;grid-template-columns:760px 1fr;gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.btn{background:#26303c;border:1px solid #394758;color:var(--txt);border-radius:6px;padding:6px 11px;cursor:pointer;font-size:12px}
+.btn:hover{border-color:var(--green)}
+.btn.pri{background:#1d6fe8;border-color:#1d6fe8;color:#fff}
+.btn.warn{background:#5a3020;border-color:#8a4c2c;color:#ffd6b0}
+.btn:disabled{opacity:.45;cursor:default}
+label{display:block;color:var(--txt);margin:7px 0 3px;font-size:12px}
+input[type=text]{background:#0d1116;border:1px solid var(--line);border-radius:5px;color:var(--txt);padding:6px 8px;font-size:12px;width:100%}
+.chk{display:flex;align-items:center;gap:7px;margin:7px 0;color:var(--txt);font-size:12px;cursor:pointer}
+.chk input{accent-color:var(--green)}
+.stage{background:#000;border:1px solid #394758;border-radius:5px;display:inline-block}
+canvas{display:block}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:4px;background:#26303c;color:var(--muted);margin-right:6px}
+.tag.g{background:#123028;color:var(--green)}.tag.b{background:#12253b;color:var(--blue)}.tag.r{background:#3a1a1c;color:var(--red)}
+.log{background:#0b0e13;border:1px solid var(--line);border-radius:6px;height:190px;overflow:auto;padding:8px;font:11px/1.7 monospace;color:#a8b8c8}
+.log div{border-bottom:1px solid #1a212b;padding:2px 0}
+.log .t{color:#66788c}.log .ok{color:var(--green)}.log .er{color:var(--red)}.log .wa{color:var(--amber)}
+.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.node{background:#11161d;border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--txt)}
+.node.act{border-color:var(--green);color:var(--green)}
+.arw{color:#526578}
+.amap-list{margin-top:8px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.amap-item{padding:7px 9px;background:#11161d;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;font-size:12px}
+.amap-item:last-child{border-bottom:0}.amap-item:hover,.amap-item.sel{background:#152b24;color:var(--green)}
+pre{background:#0b0e13;border:1px solid var(--line);border-radius:6px;padding:8px;margin:8px 0 0;font:11px/1.5 monospace;color:#9fd8c0;overflow:auto}
+.small{font-size:11px;color:var(--muted)}
+.phone{width:300px;background:#0b0e13;border:1px solid #394758;border-radius:14px;padding:8px}
+.phonebar{background:#1b222a;border-radius:6px;padding:4px 8px;font:11px monospace;color:var(--green);margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phonestat{font-size:10px;color:var(--muted);text-align:center;margin-top:6px}
+</style></head><body>
+<h1>高德导航 HUD 投屏 · 功能演示</h1>
+<p class="sub">单 APK 双角色 / 三模式 · 按真实 APK（<code>app-debug.apk</code>）的中文界面、绘制坐标与状态逻辑还原的交互演示；沙箱无车机与 adb，故非实机录屏。常规无需点按钮：开机通电或打开应用即自动按角色运行并局域网自连；改完设置点「应用设置」生效。</p>
+
+<div class="tabs">
+  <div class="tab on" data-step="1">① 车机采集端（读取高德）</div>
+  <div class="tab" data-step="2">② HUD 显示端（接收投屏）</div>
+  <div class="tab" data-step="3">③ 一体模式（本机采集并显示）</div>
+</div>
+
+<div class="grid">
+<div>
+  <div class="card">
+    <h2>HUD 画布 · 240×120（HudCanvasView.kt 实际绘制坐标）</h2>
+    <div class="row">
+      <div>
+        <div class="small" style="margin-bottom:4px">1:1 真实投影像素</div>
+        <div class="stage"><canvas id="c1" width="240" height="120"></canvas></div>
+      </div>
+      <div>
+        <div class="small" style="margin-bottom:4px">3× 放大核对</div>
+        <div class="stage"><canvas id="c3" width="720" height="360"></canvas></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn pri" data-scene="city">城市导航 · 右转 + 车道 + 红灯</button>
+      <button class="btn" data-scene="cruise">巡航模式</button>
+      <button class="btn" data-scene="highway">高速 · 超速 + 电子眼</button>
+      <button class="btn" data-scene="demo">演示数据循环</button>
+      <button class="btn" data-scene="standby">待机</button>
+      <span class="tag g" id="sceneTag">城市导航</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>手机网页 HUD · 内置 HTTP 8890 + SSE 双向控制（免装 App）</h2>
+    <div class="row">
+      <div class="phone">
+        <div class="phonebar" id="webUrl">http://192.168.1.100:8890/</div>
+        <div class="stage"><canvas id="cw" width="240" height="120"></canvas></div>
+        <div class="phonestat" id="webStat">等待采集端…</div>
+      </div>
+      <div class="small" style="flex:1;min-width:260px">
+        <div>1、车机以采集端 / 一体模式运行，自动开启 HTTP 8890 与 UDP 8898 信标。</div>
+        <div>2、手机与车机同局域网，浏览器打开 <code>http://车机IP:8890/</code>；也可在显示端日志直接看到该地址。</div>
+        <div>3、页面通过 <code>/stream</code> 的 SSE 长连接实时接收与车机 HUD 完全相同的导航帧，断线自动重连。</div>
+        <div>4、手机横屏放置即可当第二块 HUD；同时支持最多 4 个网页连接。</div>
+        <div>5、点右上角「⚙ 控制」可<b>更改数据</b>：场景快切或自定义车速/限速/灯态/倒计时/路名，经 <code>POST /api/frame</code> 下发手动覆盖帧，车机 HUD、TCP 显示端与其他网页同步；点「恢复高德实时」走 <code>POST /api/restore</code>。</div>
+        <div>6、同页还能改采集端角色、指定高德包名、TCP 端口、演示模式、自动发现与自动运行，经 <code>POST /api/config</code> 保存并重启服务生效；仅限可信局域网使用。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>数据流拓扑</h2>
+    <div class="flow" id="flow">
+      <div class="node" id="nAmap">高德车机版 AIDL / 标准广播</div><span class="arw">→</span>
+      <div class="node" id="nFilter">来源过滤 + 归约仲裁</div><span class="arw">→</span>
+      <div class="node" id="nLan">UDP 8898 · 局域网自动发现</div><span class="arw">→</span>
+      <div class="node" id="nServer">TCP 8899 · 变化即推 / 1s 心跳 / 10Hz 限频</div><span class="arw">→</span>
+      <div class="node" id="nHud">HUD 显示端 240×120</div><span class="arw">↔</span>
+      <div class="node" id="nWeb">手机网页 http://车机IP:8890/（SSE 下行 + POST 控制上行）</div>
+    </div>
+    <pre id="frameJson">{}</pre>
+  </div>
+</div>
+
+<div>
+  <div class="card">
+    <h2>设置界面（对应 activity_main.xml）</h2>
+    <div id="roles">
+      <label class="chk"><input type="radio" name="role" value="collector" checked> 车机采集端（读取高德）</label>
+      <label class="chk"><input type="radio" name="role" value="display"> HUD 显示端（接收投屏）</label>
+      <label class="chk"><input type="radio" name="role" value="all"> 一体模式（本机采集并显示）</label>
+    </div>
+    <label>高德地图来源（留空自动识别）</label>
+    <div class="row" style="gap:6px;flex-wrap:nowrap">
+      <input type="text" id="amapPkg" placeholder="包名，如 com.autonavi.amapauto">
+      <button class="btn" id="btnScan" style="white-space:nowrap">扫描高德</button>
+    </div>
+    <div class="amap-list" id="amapList" style="display:none">
+      <div class="amap-item" data-pkg="com.autonavi.amapauto"><span>com.autonavi.amapauto</span><span>9.5 · 支持导航协议</span></div>
+      <div class="amap-item" data-pkg="com.autonavi.amapautolite"><span>com.autonavi.amapautolite</span><span>9.3 · 支持导航协议</span></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="demoMode"> 演示数据模式（无高德时用于 HUD 联调）</label>
+    <label class="chk"><input type="checkbox" id="autoStart" checked> 自动运行（开机通电或打开应用时自动按当前角色启动）</label>
+    <label class="chk"><input type="checkbox" id="autoDiscover" checked> 局域网自动发现（免填车机 IP，自动连接采集端）</label>
+    <div class="row" style="gap:6px;flex-wrap:nowrap">
+      <input type="text" id="host" value="" disabled placeholder="车机 IP 地址（关闭自动发现时填写）">
+      <input type="text" id="port" value="8899" style="width:72px" placeholder="8899">
+    </div>
+    <div class="row" style="margin-top:10px;gap:6px">
+      <button class="btn pri" id="btnStart">应用设置</button>
+      <button class="btn" id="btnStop" disabled>停止</button>
+      <button class="btn" id="btnRetry" disabled>重新连接</button>
+      <button class="btn warn" id="btnDrop" style="display:none">模拟断线</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>状态日志 <span class="small" id="stat"></span></h2>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+</div>
+
+<script>
+// ---------- 状态与工具 ----------
+const $=id=>document.getElementById(id);
+let role='collector', scene='city', running=false, demoPhase=0, attempt=0, heart=0, frames=0, dropTimer=null, demoTimer=null;
+function log(msg,kind=''){const d=document.createElement('div');const t=new Date().toTimeString().slice(0,8);d.innerHTML=`<span class="t">${t}</span> <span class="${kind}">${msg}</span>`;const box=$('log');box.appendChild(d);box.scrollTop=box.scrollHeight;}
+function curRoleName(){return {collector:'车机采集端（读取高德）',display:'HUD 显示端（接收投屏）',all:'一体模式（本机采集并显示）'}[role];}
+
+// ---------- HudCanvasView.kt 对应绘制 ----------
+const W='#fff', S='#DCE6F2', R='#FF4D4F', G='#4CE8A8', A='#FFB020';
+function arrow(c,x,y,ang,stroke,color){const dx=Math.cos(ang),dy=Math.sin(ang),px=-dy,py=dx,b=stroke*1.85,h=stroke*0.95;c.fillStyle=color;c.beginPath();c.moveTo(x,y);c.lineTo(x-dx*b+px*h,y-dy*b+py*h);c.lineTo(x-dx*b-px*h,y-dy*b-py*h);c.closePath();c.fill();}
+function solidNav(c,g,cx,cy,size,color,stroke){const u=size/100;c.strokeStyle=color;c.lineWidth=stroke;c.lineCap='round';c.lineJoin='round';
+ if(g==='right'||g==='sharp_right'){const sx=cx-14*u,by=g==='sharp_right'?cy+16*u:cy-12*u,r=20*u;c.beginPath();c.moveTo(sx,cy+48*u);c.lineTo(sx,by+r);c.quadraticCurveTo(sx,by,sx+r,by);c.stroke();arrow(c,cx+44*u,by,0,stroke,color);}
+ else if(g==='left'||g==='sharp_left'){const sx=cx+14*u,by=g==='sharp_left'?cy+16*u:cy-12*u,r=20*u;c.beginPath();c.moveTo(sx,cy+48*u);c.lineTo(sx,by+r);c.quadraticCurveTo(sx,by,sx-r,by);c.stroke();arrow(c,cx-44*u,by,Math.PI,stroke,color);}
+ else if(g==='slight_right'){c.beginPath();c.moveTo(cx-18*u,cy+48*u);c.lineTo(cx+14*u,cy-16*u);c.stroke();arrow(c,cx+26*u,cy-34*u,-Math.PI*0.32,stroke,color);}
+ else if(g==='slight_left'){c.beginPath();c.moveTo(cx+18*u,cy+48*u);c.lineTo(cx-14*u,cy-16*u);c.stroke();arrow(c,cx-26*u,cy-34*u,-Math.PI*0.68,stroke,color);}
+ else{const top=cy-32*u;c.beginPath();c.moveTo(cx,cy+48*u);c.lineTo(cx,top+18*u);c.stroke();arrow(c,cx,top-16*u,-Math.PI/2,stroke,color);}}
+function laneArrow(c,g,cx,cy,size,color,stroke){const u=size/100;c.strokeStyle=color;c.lineWidth=stroke;c.lineCap='round';c.lineJoin='round';
+ if(g==='right'){c.beginPath();c.moveTo(cx-18*u,cy+46*u);c.lineTo(cx-18*u,cy-10*u);c.quadraticCurveTo(cx-18*u,cy-34*u,cx+8*u,cy-34*u);c.stroke();arrow(c,cx+36*u,cy-34*u,0,stroke*.9,color);}
+ else if(g==='left'){c.beginPath();c.moveTo(cx+18*u,cy+46*u);c.lineTo(cx+18*u,cy-10*u);c.quadraticCurveTo(cx+18*u,cy-34*u,cx-8*u,cy-34*u);c.stroke();arrow(c,cx-36*u,cy-34*u,Math.PI,stroke*.9,color);}
+ else{c.beginPath();c.moveTo(cx,cy+46*u);c.lineTo(cx,cy-30*u);c.stroke();arrow(c,cx,cy-42*u,-Math.PI/2,stroke*.9,color);}}
+function fmt(m){return m<=0?'--':m<1000?m+' m':(m/1000).toFixed(1)+' km';}
+function fit(s,n){return s.length<=n?s:s.slice(0,n-1)+'…';}
+
+function drawHud(canvas,scale){
+ const c=canvas.getContext('2d');c.setTransform(scale,0,0,scale,0,0);
+ c.fillStyle='#000';c.fillRect(0,0,240,120);
+ c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='left';c.textBaseline='alphabetic';
+ const f=SCENES[scene];
+ if(scene==='standby'){c.fillStyle=S;c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='center';c.fillText('等待高德导航数据',120,62);return;}
+ const nav=f.mode==='NAVIGATING';
+ // 上层
+ if(nav){solidNav(c,f.turn,22,19,30,W,5.4);c.fillStyle=W;c.font='700 20px "Noto Sans CJK SC",sans-serif';c.fillText(fmt(f.seg),42,26);c.fillStyle=S;c.font='700 11px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.next,9),42,38);}
+ else{c.fillStyle=W;c.font='700 16px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.road,11),8,25);c.fillStyle=G;c.font='700 11px "Noto Sans CJK SC",sans-serif';c.fillText('道路巡航',8,38);}
+ if(nav&&f.lanes){const n=f.lanes.length,cell=18,x0=234-n*cell,y=8;for(let i=0;i<n;i++){const cx=x0+(i+.5)*cell,act=i===f.adv;laneArrow(c,f.lanes[i],cx,y+8,12,act?G:S,2.1);if(act){c.strokeStyle=G;c.lineWidth=2.4;c.beginPath();c.moveTo(cx-5,y+18);c.lineTo(cx+5,y+18);c.stroke();}}}
+ // 中层
+ if(f.limit>0){c.fillStyle=W;c.beginPath();c.arc(26,66,15,0,Math.PI*2);c.fill();c.strokeStyle=R;c.lineWidth=3.2;c.beginPath();c.arc(26,66,13.5,0,Math.PI*2);c.stroke();c.fillStyle='#000';c.textAlign='center';c.font='700 15px sans-serif';c.fillText(String(f.limit),26,71.5);c.textAlign='left';}
+ const over=f.limit>0&&f.speed>f.limit;c.fillStyle=over?R:W;c.textAlign='center';c.font='700 38px sans-serif';c.fillText(String(f.speed),120,78);c.textAlign='left';
+ if(f.light){const tone=f.light===1?R:f.light===3?A:G,lit=f.light===1?0:f.light===3?1:2,cx=186,cy=66,r=15;
+  c.fillStyle='#101820';c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.strokeStyle=tone;c.lineWidth=2.6;c.beginPath();c.arc(cx,cy,r-1.3,0,Math.PI*2);c.stroke();
+  const ys=[cy-8.5,cy,cy+8.5],lc=[R,A,G];for(let i=0;i<3;i++){c.fillStyle=i===lit?lc[i]:'#3C4754';c.beginPath();c.arc(cx,ys[i],i===lit?4.4:2.2,0,Math.PI*2);c.fill();}
+  c.fillStyle=tone;c.font='700 21px sans-serif';c.fillText(f.light>0&&f.cd>0?String(f.cd):'',205,74);
+ }else if(f.event){c.fillStyle='#101820';c.beginPath();c.arc(186,66,15,0,Math.PI*2);c.fill();c.strokeStyle=A;c.lineWidth=2.6;c.beginPath();c.arc(186,66,13.7,0,Math.PI*2);c.stroke();c.fillStyle=A;c.font='700 19px sans-serif';c.textAlign='center';c.fillText('●',186,73);c.textAlign='left';c.fillStyle=A;c.font='700 21px sans-serif';c.fillText(fit(f.event,4),205,74);}
+ // 下层贴地光毯
+ const bend=f.turn==='right'||f.turn==='sharp_right'?10:f.turn==='left'||f.turn==='sharp_left'?-10:0;
+ const topY=92,botY=120,topH=18,botH=44,cc=120,lanes=f.lanes?f.lanes.length:1;
+ c.fillStyle='rgba(76,232,168,.27)';c.beginPath();c.moveTo(cc+bend-topH,topY);c.lineTo(cc+bend+topH,topY);c.lineTo(cc+botH,botY);c.lineTo(cc-botH,botY);c.closePath();c.fill();
+ if(f.adv>=0){const f0=f.adv/lanes,f1=(f.adv+1)/lanes;c.fillStyle='rgba(76,232,168,.40)';c.beginPath();c.moveTo(cc+bend-topH+2*topH*f0,topY);c.lineTo(cc+bend-topH+2*topH*f1,topY);c.lineTo(cc-botH+2*botH*f1,botY);c.lineTo(cc-botH+2*botH*f0,botY);c.closePath();c.fill();}
+ c.strokeStyle=G;c.lineWidth=1.8;c.beginPath();c.moveTo(cc+bend-topH,topY);c.lineTo(cc-botH,botY);c.moveTo(cc+bend+topH,topY);c.lineTo(cc+botH,botY);c.stroke();
+ c.strokeStyle=S;c.lineWidth=1.2;c.setLineDash([3,3]);for(let i=1;i<lanes;i++){const q=i/lanes;c.beginPath();c.moveTo(cc+bend-topH+2*topH*q,topY+1);c.lineTo(cc-botH+2*botH*q,botY-1);c.stroke();}c.setLineDash([]);
+ c.fillStyle=W;if(nav){c.beginPath();c.moveTo(cc+bend*.35,95);c.lineTo(cc-8,105);c.lineTo(cc-3,105);c.lineTo(cc-3,113);c.lineTo(cc+3,113);c.lineTo(cc+3,105);c.lineTo(cc+8,105);c.closePath();c.fill();}
+ else{c.beginPath();c.moveTo(cc,103);c.lineTo(cc-6,114);c.lineTo(cc+6,114);c.closePath();c.fill();}
+}
+const SCENES={
+ city:{mode:'NAVIGATING',road:'民族大道',next:'金湖路',turn:'right',seg:295,limit:60,speed:48,light:1,cd:12,lanes:['left','straight','straight','right'],adv:3},
+ cruise:{mode:'CRUISE',road:'民族大道',seg:0,limit:60,speed:62,light:2,cd:27,lanes:null,adv:-1},
+ highway:{mode:'NAVIGATING',road:'G75 兰海高速',next:'服务区出口',turn:'slight_right',seg:1600,limit:120,speed:128,light:0,cd:0,event:'900m',lanes:null,adv:-1},
+ demo:{mode:'CRUISE',road:'民族大道',seg:0,limit:60,speed:62,light:2,cd:27,lanes:null,adv:-1},
+ standby:{mode:'STANDBY'}
+};
+function refresh(){drawHud($('c1'),1);drawHud($('c3'),3);drawHud($('cw'),1);
+ const f=SCENES[scene];$('sceneTag').textContent={city:'城市导航',cruise:'巡航模式',highway:'高速超速',demo:'演示数据循环',standby:'待机'}[scene];
+ $('frameJson').textContent=JSON.stringify({type:'HUD_FRAME',mode:f.mode,road:f.road,nextRoad:f.next||'',speedKmh:f.speed,limitedSpeed:f.limit,lightStatus:f.light,lightCountdownSec:f.cd,cameraDistanceMeters:f.event?900:0,connectionState:running?'LINKED':'IDLE'},null,0);
+}
+
+// ---------- 交互 ----------
+function setStep(step){
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',+t.dataset.step===step));
+ const r=step==1?'collector':step==2?'display':'all';
+ document.querySelector(`input[name=role][value=${r}]`).checked=true;
+ role=r;switchRole();
+}
+function switchRole(){
+ if(running)stopAll(false);
+ $('btnDrop').style.display=role==='display'?'inline-block':'none';
+ $('nAmap').classList.toggle('act',role!=='display');
+ $('nServer').classList.toggle('act',role!=='display');
+ $('nHud').classList.add('act');
+ $('nFilter').classList.toggle('act',role!=='display');
+ $('nLan').classList.add('act');
+ $('nWeb').classList.toggle('act',role!=='display');
+ if(role==='display')$('webStat').textContent='显示端仅接收，网页由采集端提供';
+ log('当前角色：'+curRoleName(),'ok');
+ if(role==='display')log($('autoDiscover').checked?'显示端免填 IP，自动运行后局域网自动发现并连接采集端':'显示端已切手动模式，填写车机 IP 与端口 8899 后点「应用设置」');
+ else log('采集端支持 AIDL 绑定指定高德 + 标准广播兜底，UDP 8898 广播信标供显示端自动发现');
+}
+function startAll(){
+ running=true;attempt=0;heart=0;frames=0;
+ $('btnStart').disabled=true;$('btnStop').disabled=false;$('btnRetry').disabled=true;
+ const pkg=$('amapPkg').value.trim(),demo=$('demoMode').checked,host=$('host').value.trim(),port=$('port').value.trim()||'8899';
+ if(role==='display'){
+  const foundHost=host||'192.168.1.100';
+  if($('autoDiscover').checked){
+   log('显示端已启动，局域网自动发现中');
+   setTimeout(()=>{if(!running)return;
+    log(`已发现车机 ${foundHost}:${port}（amap-hud-collector），正在自动连接；手机网页 http://${foundHost}:8890/`,'ok');
+    log('已连接车机 '+foundHost+':'+port,'ok');
+    $('stat').textContent=' · 已自动连接';
+    heart=setInterval(()=>{if(attempt>=8)return;frames++;$('stat').textContent=` · 已接收 ${frames} 帧 · 心跳正常`;},1000);
+   },600);
+  }else{
+   log(`显示端已启动，目标车机 ${foundHost}:${port}`,'ok');
+   heart=setInterval(()=>{if(attempt>=8)return;frames++;$('stat').textContent=` · 已接收 ${frames} 帧 · 心跳正常`;},1000);
+   log('已连接车机 '+foundHost+':'+port,'ok');
+   $('stat').textContent=' · 已连接';
+  }
+ }else{
+  log(demo?'演示数据模式已启动（巡航/城市/高速循环）':(pkg?'采集端已启动，指定高德：'+pkg:'采集端已启动，正在自动识别高德地图'),'ok');
+  log('采集端已监听 TCP '+port+'，等待 HUD 连接');
+  log('局域网发现已开启，TCP 服务端口 '+port+' 可被自动发现','ok');
+  log('手机网页 HUD 已开启：http://车机IP:8890/（SSE 实时推送 + 网页控制上行）','ok');
+  $('webUrl').textContent='http://192.168.1.100:8890/';
+  $('webStat').textContent='实时连接 · 横屏最佳';
+  log('HUD 已连接（1/2）','ok');
+  heart=setInterval(()=>{frames++;$('stat').textContent=` · 已推送 ${frames} 帧 · 1s 心跳`;},1000);
+  if(demo){scene='demo';let i=0;const order=['cruise','city','highway'];demoTimer=setInterval(()=>{scene=order[i++%3];refresh();log('演示帧（'+SCENES[scene].mode+'）');},4000);refresh();}
+  else if(pkg){log('仅接收 '+pkg+' 的数据；另一路高德广播已按来源过滤丢弃','wa');scene='city';refresh();}
+  else {scene='city';refresh();}
+ }
+}
+function stopAll(writeLog=true){
+ running=false;clearInterval(heart);clearInterval(demoTimer);demoTimer=null;
+ $('btnStart').disabled=false;$('btnStop').disabled=true;$('btnRetry').disabled=role==='display'&&attempt<8;
+ $('stat').textContent='';if(writeLog)log('已停止服务，前台通知已取消');
+}
+function simulateDrop(){
+ if(!running)return;
+ clearInterval(heart);clearInterval(demoTimer);dropTimer=null;
+ log('与车机断开，准备重连','wa');attempt=0;
+ const backoff=[1,2,4,8,15,25,30,30];
+ let i=0;
+ const next=()=>{
+  if(!running)return;
+  if(attempt>=8){log('重连已达上限（8 次），请检查车机网络后点击「重新连接」','er');$('btnRetry').disabled=false;$('btnStop').disabled=true;return;}
+  attempt++;log(`连接失败：网络不可达（${attempt}/8），退避 ${backoff[i]} 秒`,'wa');
+  $('stat').textContent=` · 重连 ${attempt}/8`;
+  i++;setTimeout(next,700);
+ };
+ setTimeout(next,400);
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setStep(+t.dataset.step));
+document.querySelectorAll('input[name=role]').forEach(r=>r.onchange=()=>{role=r.value;switchRole();});
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{scene=b.dataset.scene;refresh();log('HUD 预览切换：'+b.textContent);});
+$('btnScan').onclick=()=>{const l=$('amapList');l.style.display=l.style.display==='none'?'block':'none';log('扫描到 2 个已安装高德地图，可指定其中一个避免广播串数据');};
+document.querySelectorAll('.amap-item').forEach(it=>it.onclick=()=>{
+ document.querySelectorAll('.amap-item').forEach(x=>x.classList.remove('sel'));it.classList.add('sel');
+ $('amapPkg').value=it.dataset.pkg;log('已指定高德：'+it.dataset.pkg,'ok');
+});
+$('demoMode').onchange=e=>log(e.target.checked?'勾选演示数据模式：巡航/城市/高速 12 秒循环':'取消演示数据模式：恢复读取真实高德');
+$('autoStart').onchange=e=>log(e.target.checked?'已开启自动运行（PackageManager 组件级开关：开机通电或打开应用即自动启动并走局域网自连）':'已关闭自动运行，开机广播不再唤醒应用，打开应用也需手动点「应用设置」','ok');
+$('autoDiscover').onchange=e=>{
+ $('host').disabled=e.target.checked;
+ if(e.target.checked){$('host').value='';log('已开启局域网自动发现：UDP 8898 广播信标，显示端免填 IP 自动连接','ok');}
+ else log('已关闭自动发现：显示端需手动填写车机 IP','wa');
+};
+$('btnStart').onclick=startAll;
+$('btnStop').onclick=()=>stopAll();
+$('btnRetry').onclick=()=>{attempt=0;log('手动重新连接，尝试次数归零','ok');startAll();};
+$('btnDrop').onclick=simulateDrop;
+log('演示就绪：打开应用即按已保存角色自动运行；改完设置点「应用设置」生效，HUD 场景可在左侧随时切换');
+refresh();
+</script></body></html>

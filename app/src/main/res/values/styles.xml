@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.AmapHudBridge" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#B0FFFFFF</item>
+        <item name="android:colorAccent">#FFD54F</item>
+    </style>
+</resources>

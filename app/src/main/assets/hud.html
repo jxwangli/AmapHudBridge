@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>高德导航 HUD · 手机网页显示与控制</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#DCE6F2;font:12px/1.5 system-ui,"Microsoft YaHei",sans-serif;overflow:hidden}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#bar{position:fixed;top:0;left:0;right:0;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.82);color:#9aa8b8;font-size:11px;z-index:3}
+#bar b{color:#4CE8A8;font-weight:600}#bar b.off{color:#FF4D4F}
+#bar button{background:#1b2733;border:1px solid #385266;color:#DCE6F2;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer}
+#src{color:#FFB020;margin-left:8px;font-weight:600}
+#stage{width:100vw;max-width:calc(100vh * 2);aspect-ratio:2/1;background:#000}
+body.ctrl-open #stage{max-width:calc(100vw - min(340px,92vw))}
+canvas{width:100%;height:100%;display:block}
+#ctrl{position:fixed;top:32px;right:0;bottom:0;width:min(340px,92vw);background:rgba(16,22,30,.96);border-left:1px solid #304254;overflow-y:auto;padding:12px;z-index:4;display:none;box-sizing:border-box}
+#ctrl.open{display:block}
+#ctrl h3{margin:0 0 8px;font-size:13px;color:#fff;border-bottom:1px solid #2b3a49;padding-bottom:6px}
+#ctrl h4{margin:12px 0 6px;font-size:12px;color:#4CE8A8}
+.row{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.row label{min-width:74px;color:#9aa8b8}
+input,select{background:#0d141c;border:1px solid #304254;color:#fff;border-radius:4px;padding:4px 6px;font-size:12px;box-sizing:border-box}
+input[type=text],input[type=number],select{width:100%}
+input[type=checkbox]{width:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button.act{background:#1c3b34;border:1px solid #4CE8A8;color:#4CE8A8;border-radius:5px;padding:6px 8px;font-size:11px;cursor:pointer}
+button.warn{background:#3a2426;border:1px solid #FF4D4F;color:#FF8A8A;border-radius:5px;padding:6px 8px;font-size:11px;cursor:pointer}
+button.pri{background:#1c344d;border:1px solid #4CA8E8;color:#DCE6F2;border-radius:5px;padding:6px 8px;font-size:11px;cursor:pointer}
+#msg{font-size:11px;color:#4CE8A8;min-height:18px;margin-top:8px}
+.note{font-size:10px;color:#6d7f91;margin-top:10px;line-height:1.5}
+</style></head><body>
+<div id="bar"><span>高德导航 HUD · <b id="conn">连接中…</b><span id="src">高德实时</span></span>
+<span><span id="addr" style="margin-right:8px"></span><button id="btnCfg">⚙ 控制</button></span></div>
+<div id="stage"><canvas id="hud" width="720" height="360"></canvas></div>
+<div id="ctrl">
+<h3>手机网页控制 · 同源实时同步</h3>
+<h4>场景快切（下发手动覆盖帧）</h4>
+<div class="grid">
+<button class="act" data-scene="city">城市右转 + 红灯</button>
+<button class="act" data-scene="cruise">道路巡航</button>
+<button class="act" data-scene="highway">高速超速 + 电子眼</button>
+<button class="act" data-scene="standby">待机</button>
+</div>
+<h4>自定义显示数据</h4>
+<div class="grid">
+<div><label>车速</label><input type="number" id="fSpeed" value="48" min="0" max="300"></div>
+<div><label>限速</label><input type="number" id="fLimit" value="60" min="0" max="300"></div>
+<div><label>灯态</label><select id="fLight"><option value="0">灭</option><option value="1" selected>红</option><option value="2">绿</option><option value="3">黄</option></select></div>
+<div><label>倒计时</label><input type="number" id="fCount" value="12" min="0" max="999"></div>
+<div><label>转向</label><select id="fTurn"><option value="9">直行</option><option value="3" selected>右转</option><option value="2">左转</option><option value="4">左偏</option><option value="5">右偏</option><option value="8">掉头</option></select></div>
+<div><label>距离(m)</label><input type="number" id="fDis" value="295" min="0" max="999999"></div>
+</div>
+<div class="row"><label>当前路名</label><input type="text" id="fRoad" value="民族大道"></div>
+<div class="row"><label>下一路名</label><input type="text" id="fNext" value="金湖路"></div>
+<div class="grid">
+<button class="pri" id="btnFrame">下发覆盖数据</button>
+<button class="warn" id="btnRestore">恢复高德实时</button>
+</div>
+<h4>采集端配置（重启生效）</h4>
+<div class="row"><label>角色</label><select id="cRole"><option value="collector">采集端</option><option value="all">一体模式</option><option value="display">显示端</option></select></div>
+<div class="row"><label>高德包名</label><input type="text" id="cAmap" placeholder="留空自动识别"></div>
+<div class="row"><label>TCP 端口</label><input type="number" id="cPort" value="8899" min="1" max="65535"></div>
+<div class="row"><label><input type="checkbox" id="cDemo"> 演示数据模式</label><label><input type="checkbox" id="cAutoDiscover" checked> 自动发现</label></div>
+<div class="row"><label><input type="checkbox" id="cAutoStart" checked> 自动运行</label></div>
+<button class="pri" id="btnConfig" style="width:100%">应用设置并重启服务</button>
+<div id="msg"></div>
+<div class="note">手动覆盖期间，车机 HUD、TCP 显示端与其他手机网页显示同一组数据；点「恢复高德实时」即回到高德 AIDL/广播源。<br>设置仅可在可信局域网内使用，无登录鉴权。</div>
+</div>
+<script>
+// 与 HudCanvasView.kt / HudTurnGlyph.kt 保持一致的 240×120 三层带绘制（3× 画布）
+const W='#fff',S='#DCE6F2',R='#FF4D4F',G='#4CE8A8',A='#FFB020';
+let frame=null, es=null;
+function $(id){return document.getElementById(id);}
+$('addr').textContent=location.host+' · 横屏最佳';
+
+function glyph(icon,round){switch(icon){
+ case 2:return 'left';case 3:return 'right';case 4:return 'slight_left';case 5:return 'slight_right';
+ case 6:return 'sharp_left';case 7:return 'sharp_right';case 8:return 'uturn_left';
+ case 9:case 20:return 'straight';case 11:case 12:case 17:case 18:return 'roundabout';
+ case 15:return 'destination';case 19:return 'uturn_right';case 65:return 'keep_left';case 66:return 'keep_right';
+ default:return (round||0)>0?'roundabout':'straight';}}
+
+function arrow(c,x,y,ang,stroke,color){const dx=Math.cos(ang),dy=Math.sin(ang),px=-dy,py=dx,b=stroke*1.85,h=stroke*0.95;c.fillStyle=color;c.beginPath();c.moveTo(x,y);c.lineTo(x-dx*b+px*h,y-dy*b+py*h);c.lineTo(x-dx*b-px*h,y-dy*b-py*h);c.closePath();c.fill();}
+function solidNav(c,g,cx,cy,size,color,stroke){const u=size/100;c.strokeStyle=color;c.lineWidth=stroke;c.lineCap='round';c.lineJoin='round';
+ if(g==='right'||g==='sharp_right'){const sx=cx-14*u,by=g==='sharp_right'?cy+16*u:cy-12*u,r=20*u;c.beginPath();c.moveTo(sx,cy+48*u);c.lineTo(sx,by+r);c.quadraticCurveTo(sx,by,sx+r,by);c.stroke();arrow(c,cx+44*u,by,0,stroke,color);}
+ else if(g==='left'||g==='sharp_left'){const sx=cx+14*u,by=g==='sharp_left'?cy+16*u:cy-12*u,r=20*u;c.beginPath();c.moveTo(sx,cy+48*u);c.lineTo(sx,by+r);c.quadraticCurveTo(sx,by,sx-r,by);c.stroke();arrow(c,cx-44*u,by,Math.PI,stroke,color);}
+ else if(g==='slight_right'){c.beginPath();c.moveTo(cx-18*u,cy+48*u);c.lineTo(cx+14*u,cy-16*u);c.stroke();arrow(c,cx+26*u,cy-34*u,-Math.PI*0.32,stroke,color);}
+ else if(g==='slight_left'){c.beginPath();c.moveTo(cx+18*u,cy+48*u);c.lineTo(cx-14*u,cy-16*u);c.stroke();arrow(c,cx-26*u,cy-34*u,-Math.PI*0.68,stroke,color);}
+ else{const top=cy-32*u;c.beginPath();c.moveTo(cx,cy+48*u);c.lineTo(cx,top+18*u);c.stroke();arrow(c,cx,top-16*u,-Math.PI/2,stroke,color);}}
+function laneArrow(c,g,cx,cy,size,color,stroke){const u=size/100;c.strokeStyle=color;c.lineWidth=stroke;c.lineCap='round';c.lineJoin='round';
+ if(g==='right'||g==='sharp_right'){c.beginPath();c.moveTo(cx-18*u,cy+46*u);c.lineTo(cx-18*u,cy-10*u);c.quadraticCurveTo(cx-18*u,cy-34*u,cx+8*u,cy-34*u);c.stroke();arrow(c,cx+36*u,cy-34*u,0,stroke*.9,color);}
+ else if(g==='left'||g==='sharp_left'){c.beginPath();c.moveTo(cx+18*u,cy+46*u);c.lineTo(cx+18*u,cy-10*u);c.quadraticCurveTo(cx+18*u,cy-34*u,cx-8*u,cy-34*u);c.stroke();arrow(c,cx-36*u,cy-34*u,Math.PI,stroke*.9,color);}
+ else{c.beginPath();c.moveTo(cx,cy+46*u);c.lineTo(cx,cy-30*u);c.stroke();arrow(c,cx,cy-42*u,-Math.PI/2,stroke*.9,color);}}
+function fmt(m){return m<=0?'--':m<1000?m+' m':(m/1000).toFixed(1)+' km';}
+function fit(s,n){s=s||'';return s.length<=n?s:s.slice(0,n-1)+'…';}
+
+function draw(f){
+ const c=$('hud').getContext('2d');c.setTransform(3,0,0,3,0,0);
+ c.fillStyle='#000';c.fillRect(0,0,240,120);
+ if(!f||f.type==='status'||f.mode==='STANDBY'){c.fillStyle=S;c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='center';c.fillText('等待高德导航数据',120,62);return;}
+ const nav=f.mode==='NAVIGATING',g=glyph(f.turnIcon,f.roundAboutNum);
+ const icons=(f.laneIcons||[]).slice(0,5),adv=(f.laneAdvised||[]).indexOf(true),lanes=icons.length;
+ c.textAlign='left';c.textBaseline='alphabetic';
+ if(nav){solidNav(c,g,22,19,30,W,5.4);c.fillStyle=W;c.font='700 20px "Noto Sans CJK SC",sans-serif';c.fillText(fmt(f.segRemainDis),42,26);c.fillStyle=S;c.font='700 11px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.nextRoad,9),42,38);}
+ else{c.fillStyle=W;c.font='700 16px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.road,11),8,25);c.fillStyle=G;c.font='700 11px "Noto Sans CJK SC",sans-serif';c.fillText('道路巡航',8,38);}
+ if(nav&&lanes){const cell=18,x0=234-lanes*cell,y=8;for(let i=0;i<lanes;i++){const cx=x0+(i+.5)*cell,act=i===adv;laneArrow(c,glyph(icons[i]),cx,y+8,12,act?G:S,2.1);if(act){c.strokeStyle=G;c.lineWidth=2.4;c.beginPath();c.moveTo(cx-5,y+18);c.lineTo(cx+5,y+18);c.stroke();}}}
+ if(f.limitedSpeed>0){c.fillStyle=W;c.beginPath();c.arc(26,66,15,0,Math.PI*2);c.fill();c.strokeStyle=R;c.lineWidth=3.2;c.beginPath();c.arc(26,66,13.5,0,Math.PI*2);c.stroke();c.fillStyle='#000';c.textAlign='center';c.font='700 15px sans-serif';c.fillText(String(f.limitedSpeed),26,71.5);c.textAlign='left';}
+ const over=f.limitedSpeed>0&&f.speedKmh>f.limitedSpeed;c.fillStyle=over?R:W;c.textAlign='center';c.font='700 38px sans-serif';c.fillText(String(f.speedKmh||0),120,78);c.textAlign='left';
+ const ls=f.lightStatus||0,cd=f.lightCountdownSec||0;
+ if(ls){const tone=ls===1?R:ls===3?A:G,lit=ls===1?0:ls===3?1:2,cx=186,cy=66,r=15;
+  c.fillStyle='#101820';c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.strokeStyle=tone;c.lineWidth=2.6;c.beginPath();c.arc(cx,cy,r-1.3,0,Math.PI*2);c.stroke();
+  const ys=[cy-8.5,cy,cy+8.5],lc=[R,A,G];for(let i=0;i<3;i++){c.fillStyle=i===lit?lc[i]:'#3C4754';c.beginPath();c.arc(cx,ys[i],i===lit?4.4:2.2,0,Math.PI*2);c.fill();}
+  c.fillStyle=tone;c.font='700 21px sans-serif';c.fillText(cd>0?String(cd):'',205,74);
+ }else if(f.cameraDistanceMeters>0){c.fillStyle='#101820';c.beginPath();c.arc(186,66,15,0,Math.PI*2);c.fill();c.strokeStyle=A;c.lineWidth=2.6;c.beginPath();c.arc(186,66,13.7,0,Math.PI*2);c.stroke();c.fillStyle=A;c.font='700 19px sans-serif';c.textAlign='center';c.fillText('●',186,73);c.textAlign='left';c.font='700 21px sans-serif';c.fillText(fit(fmt(f.cameraDistanceMeters),4),205,74);}
+ const bend=(g==='right'||g==='sharp_right')?10:(g==='left'||g==='sharp_left')?-10:0;
+ const topY=92,botY=120,topH=18,botH=44,cc=120,count=lanes||1;
+ c.fillStyle='rgba(76,232,168,.27)';c.beginPath();c.moveTo(cc+bend-topH,topY);c.lineTo(cc+bend+topH,topY);c.lineTo(cc+botH,botY);c.lineTo(cc-botH,botY);c.closePath();c.fill();
+ if(adv>=0&&lanes){const f0=adv/count,f1=(adv+1)/count;c.fillStyle='rgba(76,232,168,.40)';c.beginPath();c.moveTo(cc+bend-topH+2*topH*f0,topY);c.lineTo(cc+bend-topH+2*topH*f1,topY);c.lineTo(cc-botH+2*botH*f1,botY);c.lineTo(cc-botH+2*botH*f0,botY);c.closePath();c.fill();}
+ c.strokeStyle=G;c.lineWidth=1.8;c.beginPath();c.moveTo(cc+bend-topH,topY);c.lineTo(cc-botH,botY);c.moveTo(cc+bend+topH,topY);c.lineTo(cc+botH,botY);c.stroke();
+ c.strokeStyle=S;c.lineWidth=1.2;c.setLineDash([3,3]);for(let i=1;i<count;i++){const q=i/count;c.beginPath();c.moveTo(cc+bend-topH+2*topH*q,topY+1);c.lineTo(cc-botH+2*botH*q,botY-1);c.stroke();}c.setLineDash([]);
+ c.fillStyle=W;if(nav){c.beginPath();c.moveTo(cc+bend*.35,95);c.lineTo(cc-8,105);c.lineTo(cc-3,105);c.lineTo(cc-3,113);c.lineTo(cc+3,113);c.lineTo(cc+3,105);c.lineTo(cc+8,105);c.closePath();c.fill();}
+ else{c.beginPath();c.moveTo(cc,103);c.lineTo(cc-6,114);c.lineTo(cc+6,114);c.closePath();c.fill();}
+}
+function setSource(f){const man=f&&f.connectionState==='网页手动覆盖';$('src').textContent=man?' · 网页手动覆盖':' · 高德实时';$('src').style.color=man?'#FFB020':'#4CE8A8';}
+function connect(){
+ if(es)es.close();
+ es=new EventSource('/stream');
+ es.onopen=()=>{$('conn').textContent='实时连接';$('conn').className='';loadState();};
+ es.onmessage=e=>{try{frame=JSON.parse(e.data);draw(frame);setSource(frame);}catch(_){}};
+ es.onerror=()=>{$('conn').textContent='连接中断，自动重连中…';$('conn').className='off';};
+}
+async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();$('msg').textContent=d.ok?'操作成功，已同步':'操作失败：'+(d.error||r.status);if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&path==='/api/config')setTimeout(loadState,800);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
+async function loadState(){try{const r=await fetch('/api/state');const s=await r.json();$('cRole').value=s.role||'collector';$('cAmap').value=s.amapPackage||'';$('cPort').value=s.port||8899;$('cDemo').checked=!!s.demo;$('cAutoDiscover').checked=!!s.autoDiscover;$('cAutoStart').checked=!!s.autoStart;$('src').textContent=s.override?' · 网页手动覆盖':' · 高德实时';$('src').style.color=s.override?'#FFB020':'#4CE8A8';}catch(_){}}
+const scenes={
+ city:{mode:'NAVIGATING',turnIcon:3,segRemainDis:295,nextRoad:'金湖路',limitedSpeed:60,speedKmh:48,lightStatus:1,lightCountdownSec:12,laneIcons:[2,9,9,3],laneAdvised:[false,false,false,true]},
+ cruise:{mode:'CRUISE',road:'民族大道',limitedSpeed:80,speedKmh:48,lightStatus:2,lightCountdownSec:27,laneIcons:[],laneAdvised:[]},
+ highway:{mode:'NAVIGATING',turnIcon:9,segRemainDis:1200,nextRoad:'G75 兰海高速',limitedSpeed:100,speedKmh:118,lightStatus:0,lightCountdownSec:0,cameraDistanceMeters:260,laneIcons:[9,9,3],laneAdvised:[true,false,false]},
+ standby:{mode:'STANDBY'}
+};
+$('btnCfg').onclick=()=>{const open=$('ctrl').classList.toggle('open');document.body.classList.toggle('ctrl-open',open);};
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>post('/api/frame',scenes[b.dataset.scene]));
+$('btnFrame').onclick=()=>post('/api/frame',{
+ mode:'NAVIGATING',speedKmh:+$('fSpeed').value,limitedSpeed:+$('fLimit').value,
+ lightStatus:+$('fLight').value,lightCountdownSec:+$('fCount').value,
+ turnIcon:+$('fTurn').value,segRemainDis:+$('fDis').value,
+ road:$('fRoad').value,nextRoad:$('fNext').value,
+ laneIcons:[2,9,9,3],laneAdvised:[false,false,false,true]
+});
+$('btnRestore').onclick=()=>post('/api/restore',{});
+$('btnConfig').onclick=()=>post('/api/config',{
+ role:$('cRole').value,amapPackage:$('cAmap').value.trim(),port:+$('cPort').value,
+ demo:$('cDemo').checked,autoDiscover:$('cAutoDiscover').checked,
+ autoStart:$('cAutoStart').checked
+});
+draw(null);connect();
+</script></body></html>
