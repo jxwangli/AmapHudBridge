@@ -48,7 +48,7 @@
 | 8898 | UDP 广播 | 局域网自动发现与自连，信标携带 TCP 端口与 HTTP 端口，过滤本机地址 |
 | 8890 | HTTP/1.1 + SSE | 手机浏览器打开 `http://车机IP:8890/` 免装 App 显示 HUD 与主题编辑面板 |
 
-手机网页支持双向控制（最多 4 个网页连接，路径白名单防目录穿越，请求体上限 48 KB）：
+手机网页支持双向控制（最多 4 个 SSE 网页连接、并发连接 24，路径白名单防目录穿越；JSON 请求 ≤8 KB、V2 主题包 ≤2 MB、工作室草稿 ≤48 KB，响应统一带 `X-Content-Type-Options: nosniff`）：
 
 - `GET /`、`GET /stream`（SSE 推帧）、`GET /health`、`GET /api/state`
 - `GET /api/theme`、`GET /api/theme/edit`、`GET /api/theme/export`、`GET /api/studio`
@@ -92,6 +92,7 @@ app/src/main/java/org/wulingcluster/
 app/src/main/assets/hud.html     手机网页单文件 HUD、控制抽屉与主题编辑面板
 app/src/main/res/layout/         设置面板与主题工作室布局
 examples/sample_theme.wctheme.zip V2 示例主题包
+docs/USER_GUIDE.md               面向使用者的完整操作手册
 app/src/test/java/               单元测试
 release/AmapHudBridge.apk        已编译成品 APK
 ```
@@ -102,6 +103,6 @@ release/AmapHudBridge.apk        已编译成品 APK
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-- JDK 17、Gradle 8.7、AGP 8.6.1、Kotlin 2.0.21、SDK 34
-- 单元测试 **53/53 通过**（帧编解码、重连上限、UDP 信标、HTTP/SSE 环回、写入接口与字段钳制、自启组件开关、高德来源解析与导航/巡航隔离、主题系统、V2 主题包、主题编辑与工作室状态、TCP 链路流水线补发/心跳过滤/慢端非阻塞）
+- Java 17 字节码目标（本机构建 JDK 20）、Gradle 8.10.2、AGP 8.6.1、Kotlin 2.0.21、SDK 34
+- 单元测试 **54/54 通过**（帧编解码、重连上限、UDP 信标、HTTP/SSE 环回、写入接口与字段钳制、查询参数解码与安全响应头、自启组件开关、高德来源解析与导航/巡航隔离、主题系统、V2 主题包、主题编辑与工作室状态、TCP 链路流水线补发/心跳过滤/慢端非阻塞）
 - 成品 APK：`release/AmapHudBridge.apk`（约 2.5 MB，由本次 `assembleDebug` 产物同步）

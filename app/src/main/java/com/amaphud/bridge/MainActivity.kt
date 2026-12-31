@@ -526,6 +526,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         BridgeBus.subscribe(listener)
+        // 从主题工作室/设置返回时重读持久化主题并立即重绘，避免界面停留在旧主题直到下一帧
+        themeManager.reload()
+        setupThemeUi()
+        val themeOverride = if (currentFrame.themeSpec.isNotEmpty()) null else themeManager.current()
+        hudView.update(currentFrame, statusLine(), themeOverride)
     }
 
     override fun onPause() {

@@ -19,6 +19,7 @@ import com.amaphud.bridge.theme.ThemeNodeSpec
 import com.amaphud.bridge.theme.ThemeNodeTree
 import com.amaphud.bridge.theme.ThemeSpec
 import org.wulingcluster.sdk.NavMode
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -680,7 +681,7 @@ class HudCanvasView @JvmOverloads constructor(
     private fun formatDistance(meters: Int): String = when {
         meters <= 0 -> "--"
         meters < 1000 -> "$meters m"
-        else -> String.format("%.1f km", meters / 1000f)
+        else -> String.format(Locale.US, "%.1f km", meters / 1000f)
     }
 
     private fun fit(text: String, maxChars: Int): String =

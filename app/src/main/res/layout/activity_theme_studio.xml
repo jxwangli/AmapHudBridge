@@ -25,6 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:text="主题工作室"
             android:textColor="#FFFFFFFF"
             android:textSize="14sp"
@@ -49,6 +50,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:baselineAligned="false"
         android:orientation="horizontal"
         android:paddingTop="6dp">
 

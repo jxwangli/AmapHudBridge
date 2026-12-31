@@ -14,6 +14,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
 
 /**
  * 采集端内置 HTTP + SSE 服务：手机浏览器免装 App，访问 http://车机IP:8890/ 即可看实时 HUD，
@@ -41,6 +42,8 @@ class HudWebServer(
     private val onStudioReset: () -> Unit = {},
 ) {
     private val sseClients = CopyOnWriteArrayList<SseClient>()
+    /** 并发连接上限：SSE 长连接会一直占用许可，超限时直接关闭新连接，避免线程数无限膨胀。 */
+    private val connectionSlots = Semaphore(MAX_CONNECTIONS)
     @Volatile private var running = false
     @Volatile private var lastFrame: HudFrame? = null
     private var serverSocket: ServerSocket? = null
@@ -75,8 +78,19 @@ class HudWebServer(
                 } catch (_: Exception) {
                     break
                 }
+                if (!running) break
+                if (!connectionSlots.tryAcquire()) {
+                    runCatching { socket.close() }
+                    continue
+                }
                 socket.soTimeout = 5_000
-                Thread({ handle(socket) }, "amap-hud-web-req").apply { isDaemon = true; start() }
+                Thread({
+                    try {
+                        handle(socket)
+                    } finally {
+                        connectionSlots.release()
+                    }
+                }, "amap-hud-web-req").apply { isDaemon = true; start() }
             }
         }, "amap-hud-web-accept").apply { isDaemon = true; start() }
     }
@@ -132,13 +146,12 @@ class HudWebServer(
             "/api/state" -> respondJson(output, stateProvider().toString())
             "/api/theme" -> respondJson(output, themeStateProvider().toString())
             "/api/theme/edit" -> {
-                val id = query.split('&').firstOrNull { it.startsWith("id=") }
-                    ?.removePrefix("id=")?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+                val id = queryParam(query, "id")
                 respondJson(output, themeEditProvider(id).toString())
             }
             "/api/studio" -> respondJson(output, studioStateProvider().toString())
             "/api/theme/export" -> {
-                val id = query.split('&').firstOrNull { it.startsWith("id=") }?.removePrefix("id=")
+                val id = queryParam(query, "id")
                 val bytes = runCatching { themeExportProvider(id) }.getOrDefault(ByteArray(0))
                 if (bytes.isEmpty()) respondJson(output, """{"ok":false,"error":"主题不存在"}""")
                 else respondRaw(output, 200, "OK", "application/zip", bytes, "attachment; filename=\"${safeFileName(id ?: "theme")}.wctheme.zip\"")
@@ -344,6 +357,7 @@ class HudWebServer(
     companion object {
         const val DEFAULT_PORT = 8890
         private const val MAX_SSE_CLIENTS = 4
+        private const val MAX_CONNECTIONS = 24
         private const val HEARTBEAT_MS = 1_000L
         private const val MAX_HEADER_LINE = 8 * 1024
         private const val MAX_BODY = 8 * 1024
@@ -373,6 +387,12 @@ class HudWebServer(
 
         fun isAllowedPath(path: String, method: String = "GET"): Boolean =
             (method == "GET" && path in READ_PATHS) || (method == "POST" && path in WRITE_PATHS)
+
+        /** 读取并 URL 解码查询参数；缺失或编码非法时返回 null。 */
+        fun queryParam(query: String, key: String): String? =
+            query.split('&').firstOrNull { it == key || it.startsWith("$key=") }
+                ?.substringAfter('=', "")
+                ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
 
         fun sseData(json: String): String = "data: $json\n\n"
 
@@ -553,6 +573,7 @@ class HudWebServer(
                 .append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n")
                 .append("Content-Type: ").append(contentType).append("\r\n")
                 .append("Content-Length: ").append(body.size).append("\r\n")
+                .append("X-Content-Type-Options: nosniff\r\n")
                 .append("Cache-Control: no-store\r\n")
             if (contentDisposition.isNotEmpty()) header.append("Content-Disposition: ").append(contentDisposition).append("\r\n")
             header.append("Connection: close\r\n\r\n")

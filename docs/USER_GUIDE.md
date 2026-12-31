@@ -82,11 +82,11 @@
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-- JDK 17 / Gradle 8.7 / AGP 8.6.1 / Kotlin 2.0.21 / SDK 34
-- 单元测试 53/53（编解码、重连上限、UDP 信标、HTTP/SSE 环回、主题系统、V2 包、TCP 流水线等）
+- Java 17 字节码目标 / Gradle 8.10.2 / AGP 8.6.1 / Kotlin 2.0.21 / SDK 34
+- 单元测试 54/54（编解码、重连上限、UDP 信标、HTTP/SSE 环回、主题系统、V2 包、TCP 流水线等）
 - 产物：`release/AmapHudBridge.apk`
 
 ## 10. 安全边界
 
-- 仅限可信局域网使用，无登录鉴权；路径白名单防目录穿越，请求体 ≤ 48 KB（导入包 ≤ 2 MB）。
+- 仅限可信局域网使用，无登录鉴权；路径白名单防目录穿越，JSON 请求 ≤ 8 KB、工作室草稿 ≤ 48 KB、V2 导入包 ≤ 2 MB；最多 4 个 SSE 网页连接。
 - 高德真实导航数据只读；网页可改的只有本 App 的显示与配置。

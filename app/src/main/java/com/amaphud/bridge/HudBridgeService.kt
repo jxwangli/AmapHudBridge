@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -302,7 +301,7 @@ class HudBridgeService : Service() {
 
     /** 同一车机地址已连接时不重建链路，避免信标刷新造成抖动。 */
     private fun connectDisplay(host: String, port: Int, label: String, httpPort: Int = 0) {
-        val key = "$host:$port"
+        val key = "$host:$port:$httpPort"
         if (connectedKey == key && linkClient != null) return
         connectedKey = key
         linkClient?.stop()
@@ -364,12 +363,11 @@ class HudBridgeService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID, "高德导航 HUD 投屏", NotificationManager.IMPORTANCE_LOW
-            )
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
+        // minSdk 26 起通知渠道为必需，无需再做版本判断
+        val channel = NotificationChannel(
+            CHANNEL_ID, "高德导航 HUD 投屏", NotificationManager.IMPORTANCE_LOW
+        )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notify_title))
             .setContentText("高德导航数据实时同步中")

@@ -19,7 +19,6 @@
     <string name="auto_start_mode">自动运行（开机通电或打开应用时自动按当前角色启动）</string>
     <string name="auto_discover_mode">局域网自动发现（免填车机 IP，自动连接采集端）</string>
     <string name="label_theme_section">主题模式（V2 主题包 · 即时生效）</string>
-    <string name="label_theme">主题 / 主题包</string>
     <string name="label_layout">布局</string>
     <string name="label_accent">强调色</string>
     <string name="label_daynight">日夜模式</string>

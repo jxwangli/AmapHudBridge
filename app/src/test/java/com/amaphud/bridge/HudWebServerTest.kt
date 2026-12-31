@@ -28,6 +28,15 @@ class HudWebServerTest {
     }
 
     @Test
+    fun 查询参数读取支持URL解码与空值() {
+        assertEquals("amber_classic", HudWebServer.queryParam("id=amber_classic", "id"))
+        assertEquals("a b", HudWebServer.queryParam("x=1&id=a%20b", "id"))
+        assertEquals("", HudWebServer.queryParam("id=", "id"))
+        assertNull(HudWebServer.queryParam("x=1", "id"))
+        assertNull(HudWebServer.queryParam("id=%E0%A4%A", "id"))
+    }
+
+    @Test
     fun 路径白名单按方法区分读写接口并拒绝目录穿越() {
         assertTrue(HudWebServer.isAllowedPath("/", "GET"))
         assertTrue(HudWebServer.isAllowedPath("/index.html", "GET"))
@@ -100,6 +109,7 @@ class HudWebServerTest {
             val health = httpGet(port, "/health")
             assertTrue(health.startsWith("HTTP/1.1 200 OK"))
             assertTrue(health.contains("\"ok\":true"))
+            assertTrue(health.contains("X-Content-Type-Options: nosniff"))
 
             val index = httpGet(port, "/")
             assertTrue(index.startsWith("HTTP/1.1 200 OK"))
