@@ -317,7 +317,7 @@ class HudCanvasView @JvmOverloads constructor(
         val near = frame.exitDistanceMeters in 1..1000
         val color = if (near) parse(pal.camera) else parse(pal.guide)
         val text = fit("出口 ${frame.exitName} ${frame.exitDirection}".trim(), 18)
-        fillPaint.color = parse(if (night) pal.surface else "#FFE4EDF5")
+        fillPaint.color = parse(pal.surface)
         box.set(8f * s, 41f * s, (12 + text.length * 5.4f).coerceAtMost(118f) * s, 53f * s)
         c.drawRoundRect(box, 3f * s, 3f * s, fillPaint)
         strokePaint.color = color
@@ -377,7 +377,7 @@ class HudCanvasView @JvmOverloads constructor(
 
     /** 灵动岛胶囊背景。 */
     private fun drawPillBackdrop(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
-        fillPaint.color = parse(if (night) pal.surface else "#FFE4EDF5")
+        fillPaint.color = parse(pal.surface)
         box.set(6f * s, 6f * s, 234f * s, 88f * s)
         c.drawRoundRect(box, 12f * s, 12f * s, fillPaint)
         strokePaint.color = parse(pal.guide)
