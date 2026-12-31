@@ -141,6 +141,12 @@ class HudWebServerTest {
                 }
                 assertTrue(payload.contains("\"speedKmh\":66"))
                 assertTrue(payload.contains("\"limitedSpeed\":80"))
+
+                // 相同帧重复发布不应再推送 SSE 数据行，跳过上一事件的空行后应为心跳
+                server.publish(HudFrame(type = HudFrame.TYPE_NAV, speedKmh = 66, limitedSpeed = 80))
+                var next = reader.readLine()
+                while (next != null && next.isEmpty()) next = reader.readLine()
+                assertEquals(": ping", next)
             }
         } finally {
             server.stop()

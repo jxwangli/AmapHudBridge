@@ -57,8 +57,8 @@ class NavLinkClient(
             try {
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))
                 while (running) {
-                    val line = reader.readLine() ?: break
-                    if (line.length > NavSnapshotCodec.MAX_LINE_LENGTH) continue
+                    val line = NavSnapshotCodec.readBoundedLine(reader) ?: break
+                    if (line.isEmpty()) continue
                     val frame = NavSnapshotCodec.decode(line) ?: continue
                     // 心跳只用于保活与断链检测，不上抛 UI，避免每秒空转重绘一次 HUD
                     if (frame.type == HudFrame.TYPE_PING) continue

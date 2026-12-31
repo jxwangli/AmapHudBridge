@@ -21,7 +21,7 @@ class LanDiscovery(
     private var socket: DatagramSocket? = null
     private var thread: Thread? = null
     private val devices = CopyOnWriteArrayList<CollectorDevice>()
-    private var lastFoundKey = ""
+    private val lastSeen = HashMap<String, Long>()
 
     /** 采集端：广播自身 TCP 服务地址，并应答显示端的主动探测。 */
     fun startCollector(tcpPort: Int, httpPort: Int = 0) {
@@ -54,7 +54,7 @@ class LanDiscovery(
         running = true
         socket = sock
         devices.clear()
-        lastFoundKey = ""
+        lastSeen.clear()
         val localIps = LanBeacon.localIpv4Addresses()
         val broadcastTargets = LanBeacon.broadcastTargets(localIps)
         thread = Thread({
@@ -94,12 +94,7 @@ class LanDiscovery(
                     if (!beacon.role.equals(ROLE_COLLECTOR, ignoreCase = true)) continue
                     if (LanBeacon.isSelfAddress(host, localIps)) continue
                     val device = CollectorDevice(host, beacon.tcpPort, beacon.name, beacon.httpPort)
-                    val key = device.key()
-                    if (key == lastFoundKey) continue
-                    lastFoundKey = key
-                    devices.removeAll { it.key() == key }
-                    devices.add(device)
-                    onFound?.invoke(device)
+                    if (trackDevice(device)) onFound?.invoke(device)
                 }
             }
         }, if (isCollector) "amap-hud-lan-beacon" else "amap-hud-lan-discover").apply {
@@ -114,6 +109,29 @@ class LanDiscovery(
     }
 
     fun discovered(): List<CollectorDevice> = devices.toList()
+
+    /**
+     * 记录一个采集端信标；仅首次发现（或超时后重新出现）返回 true。
+     * 多个采集端交替广播时避免反复回调 onFound 导致显示端频繁重连。
+     */
+    fun trackDevice(
+        device: CollectorDevice,
+        nowMs: Long = System.currentTimeMillis(),
+        ttlMs: Long = DEVICE_TTL_MS,
+    ): Boolean {
+        val expired = lastSeen.filter { nowMs - it.value > ttlMs }.map { it.key }
+        for (key in expired) {
+            lastSeen.remove(key)
+            devices.removeAll { it.key() == key }
+        }
+        val key = device.key()
+        val isNew = lastSeen.put(key, nowMs) == null
+        if (isNew) {
+            devices.removeAll { it.key() == key }
+            devices.add(device)
+        }
+        return isNew
+    }
 
     fun stop() {
         running = false
@@ -139,6 +157,7 @@ class LanDiscovery(
         private const val DISCOVER_INTERVAL_MS = 1_500L
         private const val RECEIVE_TIMEOUT_MS = 400L
         private const val MAX_PACKET_BYTES = 512
+        private const val DEVICE_TTL_MS = 5_000L
     }
 }
 

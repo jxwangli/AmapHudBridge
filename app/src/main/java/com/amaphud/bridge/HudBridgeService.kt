@@ -17,6 +17,7 @@ import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.core.NavSnapshotCodec
 import com.amaphud.bridge.net.HudWebServer
 import com.amaphud.bridge.theme.ThemeManager
+import com.amaphud.bridge.theme.ThemeSpec
 import com.amaphud.bridge.theme.themeFromEditableJson
 import com.amaphud.bridge.theme.toEditableJson
 import com.amaphud.bridge.theme.withBaselineNodes
@@ -33,6 +34,8 @@ class HudBridgeService : Service() {
     private var server: NavLinkServer? = null
     private var web: HudWebServer? = null
     private var cachedHudHtml: String? = null
+    private var cachedThemeSpec: ThemeSpec? = null
+    private var cachedThemeJson: String = ""
     private var linkClient: NavLinkClient? = null
     private var discovery: LanDiscovery? = null
     private var connectedKey: String = ""
@@ -195,13 +198,22 @@ class HudBridgeService : Service() {
         publish(if (ov != null) ov.copy(ts = System.currentTimeMillis()) else real)
     }
 
+    /** 主题未变时复用上一帧的主题 JSON，避免每帧重建 JSONObject。 */
+    private fun themeJson(): String {
+        val spec = themeManager.current()
+        if (spec !== cachedThemeSpec) {
+            cachedThemeSpec = spec
+            cachedThemeJson = spec.compactJson()
+        }
+        return cachedThemeJson
+    }
+
     private fun publish(base: HudFrame) {
-        val frame = base.copy(
-            themeSpec = themeManager.current().compactJson(),
-            dayNight = dayNight,
-        )
-        server?.publish(frame)
-        web?.publish(frame)
+        val frame = base.copy(themeSpec = themeJson(), dayNight = dayNight)
+        // 一次编码，TCP 与 SSE 共用同一帧行；两通道各自按内容去重
+        val line = NavSnapshotCodec.encode(frame)
+        server?.publishLine(line)
+        web?.publishLine(line)
         BridgeBus.emit(
             frame,
             if (overrideFrame != null) "网页手动覆盖中（${frame.mode.name}）" else "已同步导航帧（${frame.mode.name}）",
@@ -351,6 +363,8 @@ class HudBridgeService : Service() {
         connectedKey = ""
         overrideFrame = null
         lastRealFrame = null
+        cachedThemeSpec = null
+        cachedThemeJson = ""
     }
 
     private fun loadHudHtml(): String {

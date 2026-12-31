@@ -83,6 +83,17 @@ class NavSnapshotCodecTest {
     }
 
     @Test
+    fun readBoundedLineCapsOversizedLineAndDetectsEof() {
+        val normal = java.io.BufferedReader(java.io.StringReader("{\"type\":\"nav\"}\n"))
+        assertEquals("""{"type":"nav"}""", NavSnapshotCodec.readBoundedLine(normal, 64))
+        assertNull(NavSnapshotCodec.readBoundedLine(normal, 64))
+
+        val oversized = java.io.BufferedReader(java.io.StringReader("x".repeat(200) + "\n{\"type\":\"ping\"}\n"))
+        assertEquals("", NavSnapshotCodec.readBoundedLine(oversized, 64))
+        assertEquals("""{"type":"ping"}""", NavSnapshotCodec.readBoundedLine(oversized, 64))
+    }
+
+    @Test
     fun turnGlyphMappingCoversAmapWhitelist() {
         assertEquals(HudTurnGlyph.LEFT, HudTurnGlyph.fromIcon(2))
         assertEquals(HudTurnGlyph.RIGHT, HudTurnGlyph.fromIcon(3))

@@ -111,6 +111,38 @@ class NavLinkPipelineTest {
     }
 
     @Test
+    fun identicalFrameIsDedupedAndSharedLineIsAccepted() {
+        val port = freePort()
+        val server = NavLinkServer(port)
+        server.start()
+        var raw: Socket? = null
+        try {
+            val line = """{"type":"nav","mode":"NAVIGATING","road":"同一帧"}"""
+            server.publishLine(line)
+            repeat(5) { server.publishLine(line) }
+
+            raw = connectWithRetry(port)
+            val reader = BufferedReader(InputStreamReader(raw.getInputStream(), StandardCharsets.UTF_8))
+            assertEquals(line, reader.readLine())
+            assertEquals("""{"type":"ping"}""", reader.readLine())
+
+            // 同一帧重复发布不应再产生数据行，接下来只能看到心跳
+            repeat(5) { server.publishLine(line) }
+            var pings = 0
+            val deadline = System.currentTimeMillis() + 2_500
+            while (pings < 2 && System.currentTimeMillis() < deadline) {
+                val next = reader.readLine() ?: break
+                assertEquals("""{"type":"ping"}""", next)
+                pings++
+            }
+            assertEquals(2, pings)
+        } finally {
+            runCatching { raw?.close() }
+            server.stop()
+        }
+    }
+
+    @Test
     fun slowDisplayClientDoesNotBlockPublish() {
         val port = freePort()
         val server = NavLinkServer(port)

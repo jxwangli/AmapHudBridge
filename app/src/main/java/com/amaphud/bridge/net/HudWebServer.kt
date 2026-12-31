@@ -45,7 +45,7 @@ class HudWebServer(
     /** 并发连接上限：SSE 长连接会一直占用许可，超限时直接关闭新连接，避免线程数无限膨胀。 */
     private val connectionSlots = Semaphore(MAX_CONNECTIONS)
     @Volatile private var running = false
-    @Volatile private var lastFrame: HudFrame? = null
+    @Volatile private var lastLine: String? = null
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
 
@@ -172,7 +172,7 @@ class HudWebServer(
                 socket.soTimeout = 0
                 val client = SseClient(socket, writer, LinkedBlockingQueue(4))
                 sseClients.add(client)
-                lastFrame?.let { client.queue.offer(sseData(NavSnapshotCodec.encode(it))) }
+                lastLine?.let { client.queue.offer(sseData(it)) }
                 onStatus("手机网页已连接（${sseClients.size}/$MAX_SSE_CLIENTS）")
                 sseLoop(client)
             }
@@ -331,15 +331,19 @@ class HudWebServer(
         }
     }
 
-    /** 与 TCP 链路同源推帧；慢客户端队列满时丢弃最旧帧，不阻塞导航采集。 */
-    fun publish(frame: HudFrame) {
-        lastFrame = frame
+    /** 与 TCP 链路同源推帧；编码与去重由 publishLine 统一完成。 */
+    fun publish(frame: HudFrame) = publishLine(NavSnapshotCodec.encode(frame))
+
+    /** 推送已编码的帧行：内容相同的帧不重复推给 SSE；慢客户端队列满时丢弃最旧帧。 */
+    fun publishLine(line: String) {
+        if (line == lastLine) return
+        lastLine = line
         if (sseClients.isEmpty()) return
-        val line = sseData(NavSnapshotCodec.encode(frame))
+        val payload = sseData(line)
         for (c in sseClients) {
-            if (c.queue.offer(line).not()) {
+            if (!c.queue.offer(payload)) {
                 c.queue.poll()
-                c.queue.offer(line)
+                c.queue.offer(payload)
             }
         }
     }

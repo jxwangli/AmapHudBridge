@@ -68,6 +68,25 @@ class LanDiscoveryTest {
     }
 
     @Test
+    fun 多采集端交替信标不重复回调且超时后自动过期() {
+        val discovery = LanDiscovery()
+        val a = LanDiscovery.CollectorDevice("192.168.1.100", 8899)
+        val b = LanDiscovery.CollectorDevice("192.168.1.101", 8899)
+        assertTrue(discovery.trackDevice(a, nowMs = 1_000L))
+        assertFalse(discovery.trackDevice(a, nowMs = 1_500L))
+        assertTrue(discovery.trackDevice(b, nowMs = 1_600L))
+        assertFalse(discovery.trackDevice(a, nowMs = 2_000L))
+        assertEquals(2, discovery.discovered().size)
+
+        // b 持续在线、a 超出 TTL 后被清理；a 再次广播视为新设备
+        assertFalse(discovery.trackDevice(b, nowMs = 6_200L))
+        assertFalse(discovery.trackDevice(b, nowMs = 7_100L))
+        assertEquals(listOf(b.key()), discovery.discovered().map { it.key() })
+        assertTrue(discovery.trackDevice(a, nowMs = 7_200L))
+        assertEquals(2, discovery.discovered().size)
+    }
+
+    @Test
     fun udp环回可传输并解析信标() {
         val receiver = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         receiver.soTimeout = 2_000

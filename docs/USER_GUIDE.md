@@ -83,7 +83,7 @@
 ```
 
 - Java 17 字节码目标 / Gradle 8.10.2 / AGP 8.6.1 / Kotlin 2.0.21 / SDK 34
-- 单元测试 54/54（编解码、重连上限、UDP 信标、HTTP/SSE 环回、主题系统、V2 包、TCP 流水线等）
+- 单元测试 57/57（编解码与有界读行、重连上限、UDP 信标与多设备去重、HTTP/SSE 环回与同帧去重、主题系统、V2 包、TCP 流水线等）
 - 产物：`release/AmapHudBridge.apk`
 
 ## 10. 安全边界

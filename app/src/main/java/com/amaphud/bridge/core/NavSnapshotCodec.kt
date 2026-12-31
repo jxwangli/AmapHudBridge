@@ -2,6 +2,7 @@ package com.amaphud.bridge.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import org.wulingcluster.sdk.ClusterNavSnapshot
 import org.wulingcluster.sdk.NavMode
 
@@ -156,6 +157,23 @@ object NavSnapshotCodec {
             bearingDeg = o.optDouble("bearingDeg", 0.0).toFloat().coerceIn(0f, 360f),
             turnProgressPercent = o.optInt("turnProgressPercent").coerceIn(0, 100),
         )
+    }
+
+    /**
+     * 有界读取一行文本：null 表示 EOF，"" 表示超过 maxChars 的非法行（已丢弃至行尾）。
+     * 避免异常对端发送无换行的超长行造成接收端内存无限增长。
+     */
+    fun readBoundedLine(reader: BufferedReader, maxChars: Int = MAX_LINE_LENGTH): String? {
+        val sb = StringBuilder()
+        var tooLong = false
+        var ch: Int
+        while (reader.read().also { ch = it } != -1) {
+            if (ch == '\n'.code) break
+            if (ch == '\r'.code) continue
+            if (!tooLong && sb.length < maxChars) sb.append(ch.toChar()) else tooLong = true
+        }
+        if (ch == -1 && !tooLong && sb.isEmpty()) return null
+        return if (tooLong) "" else sb.toString()
     }
 
     private fun readIntArray(array: JSONArray?, limit: Int): List<Int> {

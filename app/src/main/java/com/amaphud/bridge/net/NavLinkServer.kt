@@ -23,8 +23,6 @@ class NavLinkServer(
 ) {
     private val clients = CopyOnWriteArrayList<ClientConn>()
     @Volatile private var running = false
-    @Volatile private var lastSentMs = 0L
-    @Volatile private var lastKey = ""
     @Volatile private var lastLine: String? = null
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -126,21 +124,17 @@ class NavLinkServer(
         t.start()
     }
 
-    /** 变化立即推送；高频率重复帧按 10 Hz 限频。 */
-    fun publish(frame: HudFrame) {
-        if (!running) return
-        val key = frame.visualKey()
-        val now = System.currentTimeMillis()
-        if (key == lastKey && now - lastSentMs < MIN_INTERVAL_MS) return
-        lastKey = key
-        lastSentMs = now
-        val line = NavSnapshotCodec.encode(frame)
+    /** 帧变化立即推送；编码与去重由 publishLine 统一完成，避免与网页端重复序列化。 */
+    fun publish(frame: HudFrame) = publishLine(NavSnapshotCodec.encode(frame))
+
+    /** 推送已编码的帧行：内容完全相同的帧不重复下发（心跳仍由 broadcastLine 保活）。 */
+    fun publishLine(line: String) {
+        if (!running || line == lastLine) return
         lastLine = line
-        if (clients.isEmpty()) return
-        for (c in clients) enqueue(c, line)
+        broadcastLine(line)
     }
 
-    /** 心跳等非导航帧直接下发原始行，不重复做整帧 JSON 序列化。 */
+    /** 心跳等非导航帧直接下发原始行，不参与帧去重。 */
     private fun broadcastLine(line: String) {
         if (clients.isEmpty()) return
         for (c in clients) enqueue(c, line)
@@ -186,7 +180,6 @@ class NavLinkServer(
     companion object {
         const val DEFAULT_PORT = 8899
         private const val MAX_CLIENTS = 2
-        private const val MIN_INTERVAL_MS = 100L
         private const val HEARTBEAT_MS = 1_000L
         private const val MAX_PENDING_FRAMES = 8
         internal const val PING_LINE = """{"type":"ping"}"""
