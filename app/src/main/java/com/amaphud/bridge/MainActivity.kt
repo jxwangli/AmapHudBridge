@@ -33,6 +33,7 @@ class MainActivity : Activity() {
 
     private lateinit var hudView: HudCanvasView
     private lateinit var webAddrText: TextView
+    private lateinit var wizardPanel: View
     private lateinit var configPanel: View
     private lateinit var statusText: TextView
     private lateinit var roleGroup: RadioGroup
@@ -87,6 +88,10 @@ class MainActivity : Activity() {
         hudView = findViewById(R.id.hudView)
         webAddrText = findViewById(R.id.webAddrText)
         webAddrText.setOnClickListener { copyWebAddr() }
+        wizardPanel = findViewById(R.id.wizardPanel)
+        findViewById<View>(R.id.cardCollector).setOnClickListener { chooseRole(HudBridgeService.ROLE_COLLECTOR) }
+        findViewById<View>(R.id.cardDisplay).setOnClickListener { chooseRole(HudBridgeService.ROLE_DISPLAY) }
+        findViewById<View>(R.id.cardAll).setOnClickListener { chooseRole(HudBridgeService.ROLE_ALL) }
         configPanel = findViewById(R.id.configPanel)
         statusText = findViewById(R.id.statusText)
         roleGroup = findViewById(R.id.roleGroup)
@@ -260,16 +265,40 @@ class MainActivity : Activity() {
         HudBridgeService.refreshTheme()
     }
 
-    /** 打开应用时按已保存角色自动拉起服务；首次安装保留设置面板便于配置。 */
+    /** 首次使用先全屏选运行角色；车萝卜等小屏选「显示端」后直接全屏大字 HUD，不再弹小字表单。 */
     private fun autoStartIfAllowed() {
+        val prefs = getSharedPreferences(BridgeConfig.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(BridgeConfig.KEY_ROLE)) {
+            configPanel.visibility = View.GONE
+            wizardPanel.visibility = View.VISIBLE
+            refreshWebAddr()
+            return
+        }
         if (!BootStartReceiver.isEnabled(this)) {
             appendLog("自动运行已关闭，需点「应用设置」手动启动")
             return
         }
-        val configured = getSharedPreferences(BridgeConfig.PREFS, Context.MODE_PRIVATE)
-            .contains(BridgeConfig.KEY_ROLE)
         startBridge(fromAuto = true)
-        if (!configured) configPanel.visibility = View.VISIBLE
+    }
+
+    private fun chooseRole(role: String) {
+        when (role) {
+            HudBridgeService.ROLE_DISPLAY -> roleGroup.check(R.id.roleDisplay)
+            HudBridgeService.ROLE_ALL -> roleGroup.check(R.id.roleAll)
+            else -> roleGroup.check(R.id.roleCollector)
+        }
+        getSharedPreferences(BridgeConfig.PREFS, Context.MODE_PRIVATE).edit()
+            .putString(BridgeConfig.KEY_ROLE, role).apply()
+        wizardPanel.visibility = View.GONE
+        appendLog(
+            "已选择角色：" + when (role) {
+                HudBridgeService.ROLE_DISPLAY -> "HUD 显示端"
+                HudBridgeService.ROLE_ALL -> "一体模式"
+                else -> "车机采集端"
+            }
+        )
+        startBridge()
+        if (role != HudBridgeService.ROLE_DISPLAY) configPanel.visibility = View.VISIBLE
     }
 
     private fun scanAmapTargets() {
