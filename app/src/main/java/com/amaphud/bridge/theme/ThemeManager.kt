@@ -13,6 +13,8 @@ import java.io.File
 class ThemeManager(private val context: Context) {
 
     @Volatile private var current: ThemeSpec = BuiltinThemes.default()
+    @Volatile private var cachedThemesSignature: String = ""
+    @Volatile private var cachedThemes: List<JSONObject> = emptyList()
     private val packsDir: File get() = File(context.filesDir, "themes").apply { mkdirs() }
     private val customDir: File get() = File(packsDir, "custom").apply { mkdirs() }
     private val prefs get() = context.getSharedPreferences(BridgeConfig.PREFS, Context.MODE_PRIVATE)
@@ -115,8 +117,10 @@ class ThemeManager(private val context: Context) {
         return spec.toEditableJson().put("kind", kindOf(spec.id))
     }
 
-    /** 内置 + 已导入 V2 主题包 + 自定义编辑主题列表（精简描述，用于下拉）。 */
+    /** 内置 + 已导入 V2 主题包 + 自定义编辑主题列表（精简描述，用于下拉）。按目录快照缓存，避免每次请求重复解压主题包。 */
     fun listThemes(): List<JSONObject> {
+        val signature = themesSignature()
+        if (signature == cachedThemesSignature) return cachedThemes
         val out = ArrayList<JSONObject>()
         for (t in BuiltinThemes.ALL) out.add(describe(t, "builtin"))
         for (f in packsDir.listFiles().orEmpty().sortedBy { it.name }) {
@@ -133,10 +137,22 @@ class ThemeManager(private val context: Context) {
                 describe(spec.copy(id = f.name.removeSuffix(".json")), "custom")
             }.getOrNull()?.let { out.add(it) }
         }
+        cachedThemesSignature = signature
+        cachedThemes = out
         return out
     }
 
+    private fun themesSignature(): String = buildString {
+        append(packsDir.lastModified()).append('|').append(customDir.lastModified()).append('|')
+        for (dir in listOf(packsDir, customDir)) {
+            for (f in dir.listFiles().orEmpty().sortedBy { it.name }) {
+                append(f.name).append(':').append(f.length()).append(':').append(f.lastModified()).append(',')
+            }
+        }
+    }
+
     fun byId(id: String): ThemeSpec? {
+        if (!SAFE_ID.matches(id)) return null
         BuiltinThemes.byId(id)?.let { return it }
         val customFile = customFile(id)
         if (customFile.exists()) {
@@ -185,6 +201,10 @@ class ThemeManager(private val context: Context) {
 
     private val draftFile: File get() = File(packsDir, "draft.json")
     private fun customFile(id: String): File = File(customDir, "$id.json")
+
+    companion object {
+        private val SAFE_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
+    }
 
     private fun kindOf(id: String): String = when {
         BuiltinThemes.byId(id) != null -> "builtin"

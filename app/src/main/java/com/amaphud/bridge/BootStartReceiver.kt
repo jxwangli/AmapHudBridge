@@ -23,8 +23,8 @@ class BootStartReceiver : BroadcastReceiver() {
             val role = prefs.getString(BridgeConfig.KEY_ROLE, BridgeConfig.ROLE_COLLECTOR)
                 ?: BridgeConfig.ROLE_COLLECTOR
             val host = prefs.getString(BridgeConfig.KEY_HOST, BridgeConfig.DEFAULT_HOST).orEmpty()
-            val port = prefs.getString(BridgeConfig.KEY_PORT, BridgeConfig.DEFAULT_PORT.toString())
-                ?.toIntOrNull() ?: BridgeConfig.DEFAULT_PORT
+            val port = (prefs.getString(BridgeConfig.KEY_PORT, BridgeConfig.DEFAULT_PORT.toString())
+                ?.toIntOrNull() ?: BridgeConfig.DEFAULT_PORT).coerceIn(1, 65535)
             val navPackage = prefs.getString(BridgeConfig.KEY_AMAP_NAV_PACKAGE, "")
                 ?.trim()?.ifEmpty { null }
                 ?: prefs.getString(BridgeConfig.KEY_AMAP_PACKAGE, "")?.trim()?.ifEmpty { null }

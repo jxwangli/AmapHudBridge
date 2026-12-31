@@ -37,6 +37,9 @@ class HudCanvasView @JvmOverloads constructor(
     private var frame: HudFrame = HudFrame.EMPTY
     private var theme: ThemeSpec = ThemeSpec()
     private var lastThemeSpec: String? = null
+    private var cachedNodesRef: List<ThemeNodeSpec>? = null
+    private var cachedNodeMap: Map<String, ThemeNodeSpec> = emptyMap()
+    private val colorCache = HashMap<String, Int>(64)
     private var pinnedAlert: AlertItem? = null
     private var pinnedUntilMs = 0L
 
@@ -125,11 +128,11 @@ class HudCanvasView @JvmOverloads constructor(
         val minimal = theme.layout == HudLayout.MINIMAL
         val pill = theme.layout == HudLayout.PILL
 
-        if (pill) drawPillBackdrop(c, s, night, pal)
+        if (pill) drawPillBackdrop(c, s, pal)
 
         // 1) 上层引导
         drawUpperGuidance(c, s, navigating, night, pal, minimal)
-        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, night, pal)
+        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, pal)
         if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, pal)
 
         // 2) 中层核心仪表：限速 | 车速 | 灯态/事件
@@ -137,8 +140,8 @@ class HudCanvasView @JvmOverloads constructor(
         val speedPos = nodePos("SPEED_VALUE", 120f, 78f, baselineRatio = 0.7f)
         val speedSize = (nodeFor("SPEED_VALUE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 38f) * s
         drawCompactSpeedLimit(c, limitPos.first * s, limitPos.second * s, 15f * s, frame.limitedSpeed, pal)
-        drawCompactSpeed(c, speedPos.first * s, speedPos.second * s, speedSize, overspeed, pal)
-        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
+        drawCompactSpeed(c, speedPos.first * s, speedPos.second * s, speedSize, overspeed, night, pal)
+        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, pal)
 
         // 3) 下层贴地 AR 光毯 / TMC 路况条
         if (!minimal) drawGroundRibbon(c, s, navigating, pal)
@@ -152,7 +155,7 @@ class HudCanvasView @JvmOverloads constructor(
         if (navigating) {
             val arrowNode = nodeFor("GUIDE_ARROW", night, navigating)
             val arrowSize = arrowNode?.let { minOf(it.width, it.height) } ?: 30f
-            val arrowRect = arrowNode?.let { ThemeNodeTree.worldRect(it.id, theme.nodes) }
+            val arrowRect = arrowNode?.let { worldRectOf(it) }
             val arrowCx = (arrowRect?.let { it.x + it.width / 2f } ?: 22f)
             val arrowCy = (arrowRect?.let { it.y + it.height / 2f } ?: 19f)
             drawSolidNavArrow(
@@ -222,9 +225,9 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 超大车速居中，超速转红。 */
-    private fun drawCompactSpeed(c: Canvas, cx: Float, baseline: Float, size: Float, overspeed: Boolean, pal: HudPalette) {
+    private fun drawCompactSpeed(c: Canvas, cx: Float, baseline: Float, size: Float, overspeed: Boolean, night: Boolean, pal: HudPalette) {
         if (frame.speedKmh <= 0) return
-        paint.color = if (overspeed) parse(pal.danger) else parse(pal.primary)
+        paint.color = if (overspeed) parse(pal.danger) else nodeColor("SPEED_VALUE", night, parse(pal.primary))
         paint.textSize = size
         paint.textAlign = Paint.Align.CENTER
         c.drawText(frame.speedKmh.toString(), cx, baseline, paint)
@@ -232,7 +235,7 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 右侧灯态/事件：多方向红绿灯（≥2 项）时改为方向胶囊排，否则为单圆标 + 大倒计时。 */
-    private fun drawCompactLightOrEvent(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+    private fun drawCompactLightOrEvent(c: Canvas, s: Float, pal: HudPalette) {
         if (frame.lightItems.size >= 2) {
             drawMultiDirectionLights(c, s, pal)
             return
@@ -313,7 +316,7 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 高速出口牌：远景绿色，临近（≤1000 m）转黄提醒。 */
-    private fun drawExitSign(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+    private fun drawExitSign(c: Canvas, s: Float, pal: HudPalette) {
         val near = frame.exitDistanceMeters in 1..1000
         val color = if (near) parse(pal.camera) else parse(pal.guide)
         val text = fit("出口 ${frame.exitName} ${frame.exitDirection}".trim(), 18)
@@ -345,7 +348,7 @@ class HudCanvasView @JvmOverloads constructor(
         val segs = frame.tmcSegments.take(64)
         if (segs.isEmpty()) return
         val tmcNode = nodeFor("TMC_BAR", night, frame.mode == NavMode.NAVIGATING)
-        val tmcRect = tmcNode?.let { ThemeNodeTree.worldRect(it.id, theme.nodes) }
+        val tmcRect = tmcNode?.let { worldRectOf(it) }
         val x0 = (tmcRect?.x ?: 8f) * s
         val y0 = (tmcRect?.y ?: 86f) * s
         val totalW = (tmcNode?.width ?: 224f) * s
@@ -376,7 +379,7 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 灵动岛胶囊背景。 */
-    private fun drawPillBackdrop(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+    private fun drawPillBackdrop(c: Canvas, s: Float, pal: HudPalette) {
         fillPaint.color = parse(pal.surface)
         box.set(6f * s, 6f * s, 234f * s, 88f * s)
         c.drawRoundRect(box, 12f * s, 12f * s, fillPaint)
@@ -483,9 +486,37 @@ class HudCanvasView @JvmOverloads constructor(
         }
     }
 
+    /** 按 theme.nodes 引用缓存节点索引，避免每帧多次重建 HashMap。 */
+    private fun nodeMap(): Map<String, ThemeNodeSpec> {
+        val ref = theme.nodes
+        if (ref !== cachedNodesRef) {
+            cachedNodesRef = ref
+            cachedNodeMap = ThemeNodeTree.byId(ref)
+        }
+        return cachedNodeMap
+    }
+
+    /** 累计父子局部坐标；使用缓存索引，避免每帧重复分配。 */
+    private fun worldRectOf(node: ThemeNodeSpec): ThemeNodeTree.WorldRect? {
+        val map = nodeMap()
+        var x = node.x
+        var y = node.y
+        var cur = node.parentId
+        var steps = 0
+        val seen = HashSet<String>(listOf(node.id))
+        while (cur.isNotEmpty() && seen.add(cur) && steps < ThemeNodeSpec.MAX_DEPTH) {
+            val p = map[cur] ?: return null
+            x += p.x
+            y += p.y
+            cur = p.parentId
+            steps++
+        }
+        return if (cur.isNotEmpty()) null else ThemeNodeTree.WorldRect(x, y, node.width, node.height)
+    }
+
     private fun nodeVisible(node: ThemeNodeSpec): Boolean {
         if (!node.visible) return false
-        val map = ThemeNodeTree.byId(theme.nodes)
+        val map = nodeMap()
         var cur = node.parentId
         var steps = 0
         while (cur.isNotEmpty() && steps++ <= ThemeNodeSpec.MAX_DEPTH) {
@@ -506,7 +537,7 @@ class HudCanvasView @JvmOverloads constructor(
     ): Pair<Float, Float> {
         val n = nodeFor(component, theme.isNight(frame.dayNight), frame.mode == NavMode.NAVIGATING)
             ?: return defaultX to defaultY
-        val rect = ThemeNodeTree.worldRect(n.id, theme.nodes) ?: return defaultX to defaultY
+        val rect = worldRectOf(n) ?: return defaultX to defaultY
         val ax = (n.anchor % 3) * 0.5f
         val ay = (n.anchor / 3) * 0.5f
         return (rect.x + rect.width * ax) to (rect.y + rect.height * (ay + baselineRatio))
@@ -674,8 +705,10 @@ class HudCanvasView @JvmOverloads constructor(
         else -> parse(pal.guide)
     }
 
-    private fun parse(hex: String): Int = runCatching { Color.parseColor(hex) }
-        .getOrDefault(Color.WHITE)
+    private fun parse(hex: String): Int {
+        if (colorCache.size >= 256) colorCache.clear()
+        return colorCache.getOrPut(hex) { runCatching { Color.parseColor(hex) }.getOrDefault(Color.WHITE) }
+    }
 
     private fun formatDistance(meters: Int): String = when {
         meters <= 0 -> "--"

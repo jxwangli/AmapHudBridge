@@ -42,6 +42,7 @@ class HudWebServer(
     private val onStudioReset: () -> Unit = {},
 ) {
     private val sseClients = CopyOnWriteArrayList<SseClient>()
+    private val sseLock = Any()
     /** 并发连接上限：SSE 长连接会一直占用许可，超限时直接关闭新连接，避免线程数无限膨胀。 */
     private val connectionSlots = Semaphore(MAX_CONNECTIONS)
     @Volatile private var running = false
@@ -157,21 +158,27 @@ class HudWebServer(
                 else respondRaw(output, 200, "OK", "application/zip", bytes, "attachment; filename=\"${safeFileName(id ?: "theme")}.wctheme.zip\"")
             }
             "/stream" -> {
-                if (sseClients.size >= MAX_SSE_CLIENTS) {
+                // 原子检查并登记 SSE 配额，避免并发接入同时通过 size 检查导致超额长连接
+                val client = synchronized(sseLock) {
+                    if (!running || sseClients.size >= MAX_SSE_CLIENTS) null
+                    else SseClient(
+                        socket,
+                        BufferedWriter(OutputStreamWriter(output, StandardCharsets.UTF_8)),
+                        LinkedBlockingQueue(4),
+                    ).also { sseClients.add(it) }
+                }
+                if (client == null) {
                     respondRaw(output, 503, "Service Unavailable", "text/plain; charset=utf-8", ByteArray(0))
                     return
                 }
-                val writer = BufferedWriter(OutputStreamWriter(output, StandardCharsets.UTF_8))
-                writer.write(
+                client.writer.write(
                     "HTTP/1.1 200 OK\r\n" +
                         "Content-Type: text/event-stream; charset=utf-8\r\n" +
                         "Cache-Control: no-cache\r\n" +
                         "Connection: keep-alive\r\n\r\n"
                 )
-                writer.flush()
+                client.writer.flush()
                 socket.soTimeout = 0
-                val client = SseClient(socket, writer, LinkedBlockingQueue(4))
-                sseClients.add(client)
                 lastLine?.let { client.queue.offer(sseData(it)) }
                 onStatus("手机网页已连接（${sseClients.size}/$MAX_SSE_CLIENTS）")
                 sseLoop(client)
@@ -248,7 +255,7 @@ class HudWebServer(
                 )
             }
             "/api/theme/edit" -> {
-                if (bodyBytes.size > 48 * 1024) {
+                if (bodyBytes.size > MAX_STUDIO_BYTES) {
                     respondRaw(output, 413, "Payload Too Large", "text/plain; charset=utf-8", ByteArray(0))
                     return
                 }
@@ -471,7 +478,6 @@ class HudWebServer(
                 obj.put("host", obj.optString("host").trim().take(64))
                 labels.add("车机地址")
             }
-            val pkgRegex = Regex("[A-Za-z0-9_.]+")
             for ((key, label) in listOf(
                 "amapPackage" to "指定高德包名",
                 "amapNavPackage" to "导航来源",
@@ -479,7 +485,7 @@ class HudWebServer(
             )) {
                 if (!obj.has(key)) continue
                 val pkg = obj.optString(key).trim().take(128)
-                if (pkg.isEmpty() || pkg.matches(pkgRegex)) {
+                if (pkg.isEmpty() || pkg.matches(PKG_REGEX)) {
                     obj.put(key, pkg)
                     labels.add(label)
                 } else obj.remove(key)
@@ -511,7 +517,11 @@ class HudWebServer(
             if (json.isBlank() || json.length > MAX_BODY) return null
             val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
             for (key in obj.keys().asSequence().toList()) if (key !in THEME_KEYS) obj.remove(key)
-            if (obj.has("themeId")) obj.put("themeId", obj.optString("themeId").trim().take(128))
+            if (obj.has("themeId")) {
+                val id = obj.optString("themeId").trim().take(128)
+                if (id.isEmpty() || !SAFE_ID.matches(id)) obj.remove("themeId")
+                else obj.put("themeId", id)
+            }
             if (obj.has("name")) obj.put("name", obj.optString("name").take(48))
             if (obj.has("layout") && obj.optString("layout").uppercase() !in setOf("BAND", "FULL", "MINIMAL", "PILL")) obj.remove("layout")
             if (obj.has("dayNight") && obj.optString("dayNight").uppercase() !in setOf("AUTO", "DAY", "NIGHT")) obj.remove("dayNight")
@@ -533,8 +543,12 @@ class HudWebServer(
             return obj
         }
 
+        private val SAFE_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
+        private val UNSAFE_FILENAME = Regex("[^A-Za-z0-9_-]")
+        private val PKG_REGEX = Regex("[A-Za-z0-9_.]+")
+
         private fun safeFileName(raw: String): String =
-            raw.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64).ifEmpty { "theme" }
+            raw.replace(UNSAFE_FILENAME, "_").take(64).ifEmpty { "theme" }
 
         private fun readLimitedLine(input: InputStream): String? {
             val sb = StringBuilder()

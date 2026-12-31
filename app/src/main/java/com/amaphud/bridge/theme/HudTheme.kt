@@ -162,20 +162,18 @@ object ThemeNodeTree {
 
     /** 返回非法原因；null 表示节点树合法（无环、父节点存在、层级不超限、ID 唯一）。 */
     fun validate(nodes: List<ThemeNodeSpec>): String? {
-        val ids = HashSet<String>()
-        for (n in nodes) {
-            if (n.id.isEmpty() || !ids.add(n.id)) return "节点 ID 为空或重复：${n.id}"
-        }
+        val map = byId(nodes)
+        if (map.size != nodes.size || nodes.any { it.id.isEmpty() }) return "节点 ID 为空或重复"
         for (n in nodes) {
             var cur = n.parentId
             var depth = 0
             val seen = HashSet<String>(listOf(n.id))
             while (cur.isNotEmpty()) {
-                if (cur !in ids) return "节点 ${n.id} 的 parentId 不存在：$cur"
+                val parent = map[cur] ?: return "节点 ${n.id} 的 parentId 不存在：$cur"
                 if (!seen.add(cur)) return "节点树存在循环引用：${n.id}"
                 depth++
                 if (depth > ThemeNodeSpec.MAX_DEPTH) return "节点层级超过 ${ThemeNodeSpec.MAX_DEPTH}：${n.id}"
-                cur = ids.let { byId(nodes)[cur]?.parentId.orEmpty() }
+                cur = parent.parentId
             }
         }
         return null
@@ -275,17 +273,19 @@ data class ThemeSpec(
                         ThemeNodeSpec(
                             id = n.optString("id", "n$i"),
                             component = n.optString("component", ""),
-                            x = t.optDouble("x", 0.0).toFloat(),
-                            y = t.optDouble("y", 0.0).toFloat(),
-                            width = t.optDouble("width", 240.0).toFloat(),
-                            height = t.optDouble("height", 120.0).toFloat(),
-                            anchor = t.optInt("anchor", 0),
-                            zIndex = n.optInt("zIndex", 0),
+                            x = t.optDouble("x", 0.0).toFloat().coerceIn(-40f, 280f),
+                            y = t.optDouble("y", 0.0).toFloat().coerceIn(-40f, 160f),
+                            width = t.optDouble("width", 240.0).toFloat().coerceIn(1f, 240f),
+                            height = t.optDouble("height", 120.0).toFloat().coerceIn(1f, 120f),
+                            anchor = t.optInt("anchor", 0).coerceIn(0, 8),
+                            zIndex = n.optInt("zIndex", 0).coerceIn(-10, 10),
                             visible = n.optBoolean("visible", true),
-                            condition = n.optString("condition", ""),
-                            colorDay = n.optString("colorDay", ""),
-                            colorNight = n.optString("colorNight", ""),
-                            textSize = n.optDouble("textSize", 0.0).toFloat(),
+                            condition = n.optString("condition", "").trim().take(40),
+                            colorDay = colorOrEmpty(n.optString("colorDay", "")),
+                            colorNight = colorOrEmpty(n.optString("colorNight", "")),
+                            textSize = n.optDouble("textSize", 0.0).toFloat().coerceIn(0f, 60f),
+                            parentId = n.optString("parentId", "").trim().take(40),
+                            locked = n.optBoolean("locked", false),
                         )
                     )
                 }
@@ -327,14 +327,17 @@ fun tintRibbon(color: String, alpha: Int): String {
     return "#" + alpha.toString(16).padStart(2, '0').uppercase() + rgb.uppercase()
 }
 
+private val HEX6 = Regex("[0-9A-F]{6}")
+private val HEX8 = Regex("[0-9A-F]{8}")
+private val THEME_ID_REGEX = Regex("[a-zA-Z0-9_-]{2,48}")
+
 /** 校验并规范化颜色格式；非法值回退默认色。 */
 fun colorOr(raw: String?, fallback: String): String {
     if (raw.isNullOrBlank()) return fallback
-    val s = raw.trim().uppercase()
-    val hex = s.removePrefix("#")
+    val hex = raw.trim().uppercase().removePrefix("#")
     return when {
-        hex.matches(Regex("[0-9A-F]{6}")) -> "#FF$hex"
-        hex.matches(Regex("[0-9A-F]{8}")) -> "#$hex"
+        hex.matches(HEX6) -> "#FF$hex"
+        hex.matches(HEX8) -> "#$hex"
         else -> fallback
     }
 }
@@ -345,8 +348,8 @@ private fun colorOrEmpty(raw: String?): String {
     if (s.isEmpty()) return ""
     val hex = s.uppercase().removePrefix("#")
     return when {
-        hex.matches(Regex("[0-9A-F]{6}")) -> "#FF$hex"
-        hex.matches(Regex("[0-9A-F]{8}")) -> "#$hex"
+        hex.matches(HEX6) -> "#FF$hex"
+        hex.matches(HEX8) -> "#$hex"
         else -> ""
     }
 }
@@ -370,7 +373,7 @@ fun ThemeSpec.toEditableJson(): JSONObject {
 fun themeFromEditableJson(obj: JSONObject?, fallback: ThemeSpec = BuiltinThemes.default()): ThemeSpec? {
     if (obj == null) return null
     val id = obj.optString("id", "").trim()
-    if (id.isEmpty() || !id.matches(Regex("[a-zA-Z0-9_-]{2,48}"))) return null
+    if (id.isEmpty() || !id.matches(THEME_ID_REGEX)) return null
     val name = obj.optString("name", "").trim().take(48).ifEmpty { fallback.name }
     val layout = runCatching { HudLayout.valueOf(obj.optString("layout", fallback.layout.name).uppercase()) }
         .getOrDefault(fallback.layout)

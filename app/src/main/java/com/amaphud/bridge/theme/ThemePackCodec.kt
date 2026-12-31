@@ -42,7 +42,7 @@ object ThemePackCodec {
 
     fun sha256(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
+        return digest.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }
 
     /** 解析并校验主题包字节。失败抛 InvalidPackException，调用方据此拒绝导入。 */
@@ -101,6 +101,10 @@ object ThemePackCodec {
         val baseSpec = specFromPackage(manifest, layout)
         val dayNodes = decodeNodes(layout, dayVariant)
         val nightNodes = decodeNodes(layout, nightVariant)
+        for ((label, nodes) in listOf("日间变体" to dayNodes, "夜间变体" to nightNodes)) {
+            val err = ThemeNodeTree.validate(nodes)
+            if (err != null) throw InvalidPackException("$label 节点树非法：$err")
+        }
         val spec = baseSpec.copy(
             id = id,
             name = manifest.optString("name", baseSpec.name).ifEmpty { baseSpec.name },

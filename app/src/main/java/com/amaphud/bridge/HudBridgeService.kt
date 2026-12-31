@@ -194,8 +194,9 @@ class HudBridgeService : Service() {
     private fun deliver(real: HudFrame) {
         lastRealFrame = real
         val ov = overrideFrame
-        // 覆盖帧不能回写到 lastRealFrame，否则「恢复实时数据」会把覆盖帧当成真实帧重发。
-        publish(if (ov != null) ov.copy(ts = System.currentTimeMillis()) else real)
+        // 覆盖帧不能回写到 lastRealFrame，否则「恢复实时数据」会把覆盖帧当成真实帧重发；
+        // 保持覆盖帧原有 ts，使真实帧持续到达时 TCP/SSE 同帧去重生效，不再反复编码推送。
+        publish(ov ?: real)
     }
 
     /** 主题未变时复用上一帧的主题 JSON，避免每帧重建 JSONObject。 */
@@ -224,7 +225,7 @@ class HudBridgeService : Service() {
     private fun deliverLast() {
         val ov = overrideFrame
         if (ov != null) {
-            publish(ov.copy(ts = System.currentTimeMillis()))
+            publish(ov)
             return
         }
         lastRealFrame?.let { publish(it) }
@@ -237,9 +238,7 @@ class HudBridgeService : Service() {
         publish(base.copy(ts = System.currentTimeMillis()))
     }
 
-    private fun currentState(): JSONObject {
-        val prefs = getSharedPreferences(BridgeConfig.PREFS, Context.MODE_PRIVATE)
-        return JSONObject()
+    private fun currentState(): JSONObject = JSONObject()
             .put("role", currentRole)
             .put("port", currentPort)
             .put("host", currentHost)
@@ -254,7 +253,6 @@ class HudBridgeService : Service() {
             .put("theme", themeManager.current().compactJson())
             .put("themeId", themeManager.current().id)
             .put("themes", themeManager.listThemes().let { org.json.JSONArray(it) })
-    }
 
     private fun studioStateJson(): JSONObject {
         val applied = themeManager.current()
@@ -292,7 +290,8 @@ class HudBridgeService : Service() {
         editor.putString(BridgeConfig.KEY_AMAP_PACKAGE, amapPackage)
         editor.putBoolean(BridgeConfig.KEY_DEMO, demo)
         editor.putBoolean(BridgeConfig.KEY_AUTO_DISCOVER, autoDiscover)
-        editor.apply()
+        // 同步落盘后再重启服务，避免 startService 与新进程读配置发生竞态
+        editor.commit()
         if (json.has("autoStart")) {
             try {
                 BootStartReceiver.setEnabled(this, json.optBoolean("autoStart"))
@@ -384,7 +383,7 @@ class HudBridgeService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notify_title))
-            .setContentText("高德导航数据实时同步中")
+            .setContentText(getString(R.string.notify_text))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .build()

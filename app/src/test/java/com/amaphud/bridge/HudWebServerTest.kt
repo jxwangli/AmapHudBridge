@@ -219,6 +219,9 @@ class HudWebServerTest {
         assertFalse(badCleaned.has("scale"))
         assertFalse(badCleaned.has("brightness"))
         assertFalse(badCleaned.has("accentIndex"))
+        val traversal = HudWebServer.sanitizeThemeSettings("""{"themeId":"../draft","layout":"band"}""")!!
+        assertFalse(traversal.has("themeId"))
+        assertEquals("band", traversal.getString("layout"))
         assertNull(HudWebServer.sanitizeThemeSettings("not-json"))
     }
 

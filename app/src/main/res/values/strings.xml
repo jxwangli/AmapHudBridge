@@ -11,6 +11,7 @@
     <string name="btn_settings">设置</string>
     <string name="label_status">状态</string>
     <string name="notify_title">高德导航 HUD 投屏运行中</string>
+    <string name="notify_text">高德导航数据实时同步中</string>
     <string name="demo_mode">演示数据模式（无高德时用于 HUD 联调）</string>
     <string name="label_amap_source">导航来源（留空自动识别）</string>
     <string name="hint_amap_package">导航包名，如 com.autonavi.amapauto</string>

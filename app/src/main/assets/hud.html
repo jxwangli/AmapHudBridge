@@ -227,19 +227,19 @@ function drawInner(c,f,t,P,night){
   const rp=nodePos(t,'GUIDE_ROAD',night,nav,42,38);c.fillStyle=nodeColor(t,'GUIDE_ROAD',night,P.secondary);
   c.font='700 '+nodeSize(t,'GUIDE_ROAD',11)+'px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.nextRoad||f.road,9),rp[0],rp[1]);}
  else{const rp=nodePos(t,'GUIDE_ROAD',night,nav,8,25);c.fillStyle=nodeColor(t,'GUIDE_ROAD',night,P.primary);c.font='700 16px "Noto Sans CJK SC",sans-serif';c.fillText(fit(f.road||'当前道路',11),rp[0],rp[1]);c.fillStyle=P.guide;c.font='700 11px "Noto Sans CJK SC",sans-serif';c.fillText('道路巡航',8,38);}
- if(nav&&lanes&&!minimal){const cell=18,x0=234-lanes*cell,y=8;for(let i=0;i<lanes;i++){const cx=x0+(i+.5)*cell,act=i===adv;laneArrow(c,glyph(icons[i]),cx,y+8,12,act?P.guide:P.secondary,2.1);if(act){c.strokeStyle=P.guide;c.lineWidth=2.4;c.beginPath();c.moveTo(cx-5,y+18);c.lineTo(cx+5,y+18);c.stroke();}}}
+ if(nav&&lanes&&!minimal){const cell=18,x0=234-lanes*cell,y=8,lc=nodeColor(t,'LANE_ARROWS',night,P.guide);for(let i=0;i<lanes;i++){const cx=x0+(i+.5)*cell,act=i===adv;laneArrow(c,glyph(icons[i]),cx,y+8,12,act?lc:P.secondary,2.1);if(act){c.strokeStyle=lc;c.lineWidth=2.4;c.beginPath();c.moveTo(cx-5,y+18);c.lineTo(cx+5,y+18);c.stroke();}}}
  if(!minimal&&!pill&&t.ext!==false&&f.exitName){const near=f.exitDistanceMeters>0&&f.exitDistanceMeters<=1000,col=near?P.camera:P.guide;const txt=fit('出口 '+f.exitName+' '+(f.exitDirection||''),18);c.fillStyle=P.surface;c.beginPath();c.roundRect(8,41,Math.min(118,12+txt.length*5.4),12,3);c.fill();c.strokeStyle=col;c.lineWidth=1;c.stroke();c.fillStyle=col;c.font='700 9px "Noto Sans CJK SC",sans-serif';c.fillText(txt,11,50);}
  if(nav&&f.turnProgressPercent>0&&!minimal){c.fillStyle=P.muted;c.fillRect(42,42,62,2.4);c.fillStyle=P.guide;c.fillRect(42,42,62*f.turnProgressPercent/100,2.4);}
  if(f.limitedSpeed>0){const lp=nodePos(t,'SPEED_LIMIT',night,nav,26,66,0.5);c.fillStyle=P.primary;c.beginPath();c.arc(lp[0],lp[1],15,0,Math.PI*2);c.fill();c.strokeStyle=P.danger;c.lineWidth=3.2;c.beginPath();c.arc(lp[0],lp[1],13.5,0,Math.PI*2);c.stroke();c.fillStyle=P.background;c.textAlign='center';c.font='700 15px sans-serif';c.fillText(String(f.limitedSpeed),lp[0],lp[1]+5.5);c.textAlign='left';}
  const over=f.limitedSpeed>0&&f.speedKmh>f.limitedSpeed,sp=nodePos(t,'SPEED_VALUE',night,nav,120,78,0.7);
- c.fillStyle=over?P.danger:nodeColor(t,'SPEED_VALUE',night,P.primary);c.textAlign='center';c.font='700 '+nodeSize(t,'SPEED_VALUE',38)+'px sans-serif';c.fillText(String(f.speedKmh||0),sp[0],sp[1]);c.textAlign='left';
- const ls=f.lightStatus||0,cd=f.lightCountdownSec||0,items=f.lightItems||[];
+ c.fillStyle=over?P.danger:nodeColor(t,'SPEED_VALUE',night,P.primary);c.textAlign='center';c.font='700 '+nodeSize(t,'SPEED_VALUE',38)+'px sans-serif';if(f.speedKmh>0)c.fillText(String(f.speedKmh),sp[0],sp[1]);c.textAlign='left';
+ const items=f.lightItems||[];
  if(items.length>=2){const dirs=['•','←','↑','→','↩'];for(let i=0;i<Math.min(4,items.length);i++){const st=Math.floor(items[i]/1000),sec=items[i]%1000,dir=dirs[(f.lightDirs||[])[i]||0],col=st===1?P.danger:st===3?P.camera:P.guide,cx=162+i*19;c.fillStyle=P.surface;c.beginPath();c.arc(cx,63,7.5,0,Math.PI*2);c.fill();c.strokeStyle=col;c.lineWidth=1.8;c.stroke();c.fillStyle=col;c.textAlign='center';c.font='700 9px sans-serif';c.fillText(dir,cx,66);if(sec>0){c.font='700 11px sans-serif';c.fillText(String(sec),cx,80);}}c.textAlign='left';}
- else if(ls){const tone=ls===1?P.danger:ls===3?P.camera:P.guide,lit=ls===1?0:ls===3?1:2,cx=186,cy=66,r=15;
+ else if(pinnedAlert){const a=pinnedAlert,tone=a.tone===2?P.danger:a.tone===1?P.camera:P.guide,lit=a.tone===2?0:a.tone===1?1:2,cx=186,cy=66,r=15;
   c.fillStyle=P.surface;c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.strokeStyle=tone;c.lineWidth=2.6;c.beginPath();c.arc(cx,cy,r-1.3,0,Math.PI*2);c.stroke();
-  const ys=[cy-8.5,cy,cy+8.5],lc=[P.danger,P.camera,P.guide];for(let i=0;i<3;i++){c.fillStyle=i===lit?lc[i]:P.muted;c.beginPath();c.arc(cx,ys[i],i===lit?4.4:2.2,0,Math.PI*2);c.fill();}
-  c.fillStyle=tone;c.font='700 21px sans-serif';c.fillText(cd>0?String(cd):'',205,74);
- }else if(f.cameraDistanceMeters>0){c.fillStyle=P.surface;c.beginPath();c.arc(186,66,15,0,Math.PI*2);c.fill();c.strokeStyle=P.camera;c.lineWidth=2.6;c.beginPath();c.arc(186,66,13.7,0,Math.PI*2);c.stroke();c.fillStyle=P.camera;c.font='700 19px sans-serif';c.textAlign='center';c.fillText('●',186,73);c.textAlign='left';c.font='700 21px sans-serif';c.fillText(fit(fmt(f.cameraDistanceMeters),4),205,74);}
+  if(a.icon===1){const ys=[cy-8.5,cy,cy+8.5],lc=[P.danger,P.camera,P.guide];for(let i=0;i<3;i++){c.fillStyle=i===lit?lc[i]:P.muted;c.beginPath();c.arc(cx,ys[i],i===lit?4.4:2.2,0,Math.PI*2);c.fill();}}
+  else{c.fillStyle=tone;c.beginPath();c.arc(cx,cy,r-3.6,0,Math.PI*2);c.fill();c.fillStyle=P.background;c.font='700 19px sans-serif';c.textAlign='center';c.fillText(a.icon===2?'!':'●',cx,cy+7);c.textAlign='left';}
+  c.fillStyle=tone;c.font='700 21px sans-serif';c.fillText(fit(a.label,4),205,74);}
  if(!minimal){
  const bend=(g==='right'||g==='sharp_right')?10:(g==='left'||g==='sharp_left')?-10:0;
  const topY=92,botY=120,topH=18,botH=44,cc=120,count=lanes||1;
@@ -255,16 +255,25 @@ function drawInner(c,f,t,P,night){
   for(let i=0;i<segs.length;i++){c.fillStyle=cols[segs[i]||0];c.fillRect(tx+i*cw,ty,cw-0.6,th);}
   const mx=tx+tw*(f.tmcTraveledPercent||0)/100;c.fillStyle=P.primary;c.beginPath();c.moveTo(mx,ty-2);c.lineTo(mx-3.2,ty-6);c.lineTo(mx+3.2,ty-6);c.closePath();c.fill();}
 }
+let pinnedAlert=null,pinnedUntil=0;
+function alertOf(f){if(!f)return null;const ls=f.lightStatus||0,cd=f.lightCountdownSec||0;
+ if(ls===1||ls===2||ls===3)return {key:ls+':'+cd,label:cd>0?String(cd):'',tone:ls===1?2:ls===3?1:0,icon:1};
+ if(f.cameraDistanceMeters>0)return {key:'camera:'+Math.floor(f.cameraDistanceMeters/10),label:fmt(f.cameraDistanceMeters),tone:1,icon:0};
+ if(f.safetyType>0&&f.safetyDistanceMeters>0)return {key:'safety:'+f.safetyType+':'+Math.floor(f.safetyDistanceMeters/10),label:fmt(f.safetyDistanceMeters),tone:1,icon:2};
+ return null;}
+function pinAlert(f){const a=alertOf(f),now=Date.now();
+ if(a){pinnedAlert=a;pinnedUntil=now+1200;}else if(pinnedAlert&&now>=pinnedUntil)pinnedAlert=null;}
 function setSource(f){const man=f&&f.connectionState==='网页手动覆盖';$('src').textContent=man?' · 网页手动覆盖':' · 高德实时';$('src').style.color=man?'#FFB020':'#4CE8A8';}
 function connect(){
  if(es)es.close();
  es=new EventSource('/stream');
  es.onopen=()=>{$('conn').textContent='实时连接';$('conn').className='';loadState();};
 let lastFrameData=null;
- es.onmessage=e=>{if(e.data===lastFrameData)return;lastFrameData=e.data;try{frame=JSON.parse(e.data);theme=parseSpec(frame.themeSpec)||theme;previewDraft();setSource(frame);}catch(_){}};
+ es.onmessage=e=>{if(e.data===lastFrameData)return;lastFrameData=e.data;try{frame=JSON.parse(e.data);theme=parseSpec(frame.themeSpec)||theme;pinAlert(frame);previewDraft();setSource(frame);}catch(_){}};
  es.onerror=()=>{$('conn').textContent='连接中断，自动重连中…';$('conn').className='off';};
 }
-async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();$('msg').textContent=d.ok?'操作成功，已同步':'操作失败：'+(d.error||r.status);if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&(path==='/api/config'||path==='/api/theme'))setTimeout(loadState,300);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
+async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();$('msg').textContent=d.ok?'操作成功，已同步':'操作失败：'+(d.error||r.status);if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&path==='/api/config')waitHealth().then(loadState);else if(d.ok&&path==='/api/theme')setTimeout(loadState,300);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
+async function waitHealth(n){for(let i=0;i<n;i++){try{const r=await fetch('/health');if(r.ok)return true;}catch(_){}await new Promise(r=>setTimeout(r,250));}return false;}
 async function loadState(){try{
  const r=await fetch('/api/theme');const s=await r.json();themeState=s;theme=parseTheme(s.theme)||theme;
  const sel=$('tId');const prev=sel.value;sel.innerHTML='';(s.themes||[]).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name+' ('+t.kind+')';sel.appendChild(o);});

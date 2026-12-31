@@ -29,7 +29,7 @@
 
 - **基础调节**：日夜模式（自动/日间/夜间）、4 种布局（BAND/FULL/MINIMAL/PILL）、13 组强调色、HUD 投影适配（镜像、旋转 180°、亮度、0.5–2.0× 缩放）、TMC 路况条与出口牌开关。
 - **内置与自定义主题**：内置主题、自定义编辑主题持久化；支持另存为新主题、删除自定义主题；内置主题与导入的 V2 包不会被原地覆盖。
-- **V2 主题包**：兼容 `wuling_cluster` `.wctheme.zip`（`manifest.json` / `layout.json` / `resources.json` / `variants/day` / `variants/night`，`schemaVersion=2`、`minRuntime=2`、资源 SHA-256 校验、节点父子无环与层级上限）。支持导入与导出，示例包见 `examples/sample_theme.wctheme.zip`。
+- **V2 主题包**：兼容 `wuling_cluster` `.wctheme.zip` 的基础结构（`manifest.json` / `layout.json` / `resources.json` / `variants/day` / `variants/night`，`schemaVersion=2`、`minRuntime=2`、资源 SHA-256 校验、节点父子无环与层级上限）。仅渲染 `GROUP`、`GUIDE_ARROW`、`GUIDE_DISTANCE`、`GUIDE_ROAD`、`LANE_ARROWS`、`SPEED_LIMIT`、`SPEED_VALUE`、`TMC_BAR` 8 类基础节点；`IMAGE`、`INSTRUMENT`、`MEDIA` 等未知组件保留在节点树但不绘制。支持导入与导出，示例包见 `examples/sample_theme.wctheme.zip`。
 - **主题工作室**（`ThemeStudioActivity` + `ThemeStudioCanvasView` + `ThemeStudioState`，移植自 `wuling_cluster` `ThemeStudioScreen` 的核心工作流，未引入 Compose 与仪表素材库）：
   - 草稿与显式应用隔离：编辑仅改草稿，点「应用草稿」才切换生效；改动可撤销/重做
   - 内置主题进入工作室时自动补齐 7 个默认布局基准节点（与无节点覆盖时的渲染位置一致），空画布可直接点选拖拽
@@ -48,7 +48,7 @@
 | 8898 | UDP 广播 | 局域网自动发现与自连，信标携带 TCP 端口与 HTTP 端口，过滤本机地址 |
 | 8890 | HTTP/1.1 + SSE | 手机浏览器打开 `http://车机IP:8890/` 免装 App 显示 HUD 与主题编辑面板 |
 
-手机网页支持双向控制（最多 4 个 SSE 网页连接、并发连接 24，路径白名单防目录穿越；JSON 请求 ≤8 KB、V2 主题包 ≤2 MB、工作室草稿 ≤48 KB，响应统一带 `X-Content-Type-Options: nosniff`）：
+手机网页支持双向控制（最多 4 个 SSE 网页连接、并发连接 24，路径白名单防目录穿越；JSON 请求 ≤8 KB、V2 主题包 ≤2 MB、主题编辑与工作室草稿 ≤48 KB，响应统一带 `X-Content-Type-Options: nosniff`）：
 
 - `GET /`、`GET /stream`（SSE 推帧）、`GET /health`、`GET /api/state`
 - `GET /api/theme`、`GET /api/theme/edit`、`GET /api/theme/export`、`GET /api/studio`
@@ -104,5 +104,5 @@ release/AmapHudBridge.apk        已编译成品 APK
 ```
 
 - Java 17 字节码目标（本机构建 JDK 20）、Gradle 8.10.2、AGP 8.6.1、Kotlin 2.0.21、SDK 34
-- 单元测试 **57/57 通过**（帧编解码与有界读行、重连上限、UDP 信标与多设备去重、HTTP/SSE 环回与同帧去重、写入接口与字段钳制、查询参数解码与安全响应头、自启组件开关、高德来源解析与导航/巡航隔离、主题系统、V2 主题包、主题编辑与工作室状态、TCP 链路流水线补发/心跳过滤/慢端非阻塞/同帧去重）
+- 单元测试 **60/60 通过**（帧编解码与有界读行、重连上限、UDP 信标与多设备去重、HTTP/SSE 环回与同帧去重及并发配额、写入接口与字段钳制、主题 ID 路径穿越过滤、查询参数解码与安全响应头、自启组件开关与端口钳制、高德来源解析与导航/巡航隔离、主题系统、V2 主题包与日夜变体节点树校验、主题编辑与工作室状态、TCP 链路流水线补发/心跳过滤/慢端非阻塞/同帧去重）
 - 成品 APK：`release/AmapHudBridge.apk`（约 2.5 MB，由本次 `assembleDebug` 产物同步）

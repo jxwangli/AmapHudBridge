@@ -1,9 +1,7 @@
 package com.amaphud.bridge
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Color
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -12,9 +10,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.RadioGroup
-import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -28,14 +24,8 @@ import com.amaphud.bridge.net.NavLinkServer
 import com.amaphud.bridge.theme.BuiltinThemes
 import com.amaphud.bridge.theme.DayNightMode
 import com.amaphud.bridge.theme.HudLayout
-import com.amaphud.bridge.theme.HudPalette
 import com.amaphud.bridge.theme.ThemeManager
-import com.amaphud.bridge.theme.ThemeNodeSpec
 import com.amaphud.bridge.theme.ThemeSpec
-import com.amaphud.bridge.theme.nightVariant
-import com.amaphud.bridge.theme.toEditableJson
-import org.json.JSONArray
-import org.json.JSONObject
 
 /** 中文配置与 HUD 全屏预览入口；同一 APK 通过角色切换支持车机采集端与 HUD 显示端。 */
 class MainActivity : Activity() {
@@ -147,9 +137,6 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnExportTheme).setOnClickListener { pickDocument("export_theme", "application/zip") }
         findViewById<Button>(R.id.btnEditTheme).setOnClickListener {
             startActivity(ThemeStudioActivity.intent(this, themeManager.current().id))
-        }
-        findViewById<Button>(R.id.btnEditTheme).setOnLongClickListener {
-            openThemeEditor(); true
         }
         autoStartIfAllowed()
     }
@@ -269,229 +256,6 @@ class MainActivity : Activity() {
         HudBridgeService.refreshTheme()
     }
 
-    /** 主题编辑器：编辑日夜配色与 V2 节点，保存为自定义主题并即时生效。 */
-    private fun openThemeEditor() {
-        val base = themeManager.current()
-        val edit = base.toEditableJson()
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
-        }
-        val scroll = ScrollView(this).apply { addView(form) }
-
-        fun title(text: String) {
-            form.addView(TextView(this).apply {
-                this.text = text
-                setTextColor(Color.parseColor("#FF4CE8A8"))
-                textSize = 13f
-                setPadding(0, 12, 0, 4)
-            })
-        }
-        fun field(label: String, value: String): EditText {
-            form.addView(TextView(this).apply {
-                this.text = label
-                textSize = 11f
-                setTextColor(Color.parseColor("#FFC8D4E0"))
-            })
-            return EditText(this).apply {
-                setText(value)
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                form.addView(this)
-            }
-        }
-        fun paletteValue(pal: HudPalette, key: String): String = when (key) {
-            "primary" -> pal.primary
-            "secondary" -> pal.secondary
-            "guide" -> pal.guide
-            "danger" -> pal.danger
-            "camera" -> pal.camera
-            "ribbon" -> pal.ribbon
-            "ribbonActive" -> pal.ribbonActive
-            "background" -> pal.background
-            "surface" -> pal.surface
-            else -> pal.muted
-        }
-
-        title("主题信息")
-        val nameEdit = field("主题名称", base.name)
-        val dayPal = HudPalette.fromJson(edit.optJSONObject("palette"), base.palette)
-        val nightPal = HudPalette.fromJson(
-            edit.optJSONObject("nightPalette"),
-            base.nightPalette ?: base.palette.nightVariant(),
-        )
-        title("日间配色（#RRGGBB 或 #AARRGGBB）")
-        val dayFields = LinkedHashMap<String, EditText>()
-        for ((key, label) in PALETTE_LABELS) dayFields[key] = field(label, paletteValue(dayPal, key))
-        title("夜间配色（#RRGGBB 或 #AARRGGBB）")
-        val nightFields = LinkedHashMap<String, EditText>()
-        for ((key, label) in PALETTE_LABELS) nightFields[key] = field(label, paletteValue(nightPal, key))
-
-        title("V2 节点覆盖（240×120 坐标；留空色表示跟随配色）")
-        val nodes = ArrayList(base.nodes)
-        val nodeSpinner = Spinner(this)
-        form.addView(nodeSpinner)
-        val compSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ThemeNodeSpec.COMPONENTS,
-            )
-        }
-        form.addView(compSpinner)
-        val nodeX = field("X", "8")
-        val nodeY = field("Y", "8")
-        val nodeW = field("宽度", "40")
-        val nodeH = field("高度", "24")
-        val nodeAnchor = field("锚点 0..8（0=左上，4=居中）", "0")
-        val nodeTextSize = field("字号（0=跟随默认）", "0")
-        val nodeColorDay = field("日间覆盖色（可留空）", "")
-        val nodeColorNight = field("夜间覆盖色（可留空）", "")
-        val nodeCondition = field("显示条件（可留空）", "")
-        val nodeVisible = CheckBox(this).apply { text = "可见"; isChecked = true }
-        form.addView(nodeVisible)
-        val nodeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val btnApplyNode = Button(this).apply { text = "应用节点"; textSize = 11f }
-        val btnRemoveNode = Button(this).apply { text = "删除节点"; textSize = 11f }
-        nodeActions.addView(btnApplyNode, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        nodeActions.addView(btnRemoveNode, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        form.addView(nodeActions)
-
-        var updatingNode = false
-        var nodeDirty = false
-        fun refreshNodeSpinner(select: Int = nodes.lastIndex) {
-            val labels = nodes.mapIndexed { i, n -> "${i + 1}. ${n.component} (${n.x.toInt()},${n.y.toInt()})" } +
-                "<新增节点>"
-            updatingNode = true
-            nodeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-            nodeSpinner.setSelection(select.coerceIn(0, labels.lastIndex))
-            updatingNode = false
-        }
-        fun loadNode(n: ThemeNodeSpec) {
-            updatingNode = true
-            compSpinner.setSelection(ThemeNodeSpec.COMPONENTS.indexOf(n.component).coerceAtLeast(0))
-            nodeX.setText(n.x.toInt().toString())
-            nodeY.setText(n.y.toInt().toString())
-            nodeW.setText(n.width.toInt().toString())
-            nodeH.setText(n.height.toInt().toString())
-            nodeAnchor.setText(n.anchor.toString())
-            nodeTextSize.setText(n.textSize.toInt().toString())
-            nodeColorDay.setText(n.colorDay)
-            nodeColorNight.setText(n.colorNight)
-            nodeCondition.setText(n.condition)
-            nodeVisible.isChecked = n.visible
-            updatingNode = false
-        }
-        fun markDirty() { if (!updatingNode) nodeDirty = true }
-        listOf(nodeX, nodeY, nodeW, nodeH, nodeAnchor, nodeTextSize, nodeColorDay, nodeColorNight, nodeCondition)
-            .forEach { it.setOnFocusChangeListener { _, _ -> markDirty() } }
-        compSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = markDirty()
-        }
-        nodeVisible.setOnCheckedChangeListener { _, _ -> markDirty() }
-        nodeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (updatingNode) return
-                if (position in nodes.indices) {
-                    loadNode(nodes[position])
-                    btnRemoveNode.isEnabled = true
-                } else {
-                    loadNode(ThemeNodeSpec("new", "GUIDE_ARROW", 8f, 8f, 40f, 24f))
-                    btnRemoveNode.isEnabled = false
-                }
-                nodeDirty = false
-            }
-        }
-        fun commitNode() {
-            val idx = nodeSpinner.selectedItemPosition
-            val node = ThemeNodeSpec(
-                id = if (idx in nodes.indices) nodes[idx].id else "node_${System.currentTimeMillis() % 100_000}",
-                component = ThemeNodeSpec.COMPONENTS[compSpinner.selectedItemPosition.coerceIn(0, ThemeNodeSpec.COMPONENTS.lastIndex)],
-                x = nodeX.text.toString().toFloatOrNull() ?: 0f,
-                y = nodeY.text.toString().toFloatOrNull() ?: 0f,
-                width = nodeW.text.toString().toFloatOrNull() ?: 40f,
-                height = nodeH.text.toString().toFloatOrNull() ?: 24f,
-                anchor = nodeAnchor.text.toString().toIntOrNull() ?: 0,
-                zIndex = if (idx in nodes.indices) nodes[idx].zIndex else 0,
-                visible = nodeVisible.isChecked,
-                condition = nodeCondition.text.toString().trim(),
-                colorDay = nodeColorDay.text.toString().trim(),
-                colorNight = nodeColorNight.text.toString().trim(),
-                textSize = nodeTextSize.text.toString().toFloatOrNull() ?: 0f,
-            )
-            if (idx in nodes.indices) nodes[idx] = node
-            else if (nodes.size < ThemeNodeSpec.MAX_NODES) nodes.add(node)
-            refreshNodeSpinner(if (idx in nodes.indices) idx else nodes.lastIndex)
-            nodeDirty = false
-        }
-        btnApplyNode.setOnClickListener { commitNode() }
-        btnRemoveNode.setOnClickListener {
-            val idx = nodeSpinner.selectedItemPosition
-            if (idx in nodes.indices) {
-                nodes.removeAt(idx)
-                refreshNodeSpinner((idx - 1).coerceAtLeast(0))
-                nodeDirty = false
-            }
-        }
-        refreshNodeSpinner(nodes.lastIndex)
-
-        val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val btnSave = Button(this).apply { text = "保存并生效"; textSize = 11f }
-        val btnSaveAs = Button(this).apply { text = "另存为新主题"; textSize = 11f }
-        btnRow1.addView(btnSave, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        btnRow1.addView(btnSaveAs, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        form.addView(btnRow1)
-        val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val btnDelete = Button(this).apply { text = "删除自定义主题"; textSize = 11f }
-        val btnCancel = Button(this).apply { text = "取消"; textSize = 11f }
-        btnRow2.addView(btnDelete, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        btnRow2.addView(btnCancel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        form.addView(btnRow2)
-
-        val isCustom = themeManager.listThemes()
-            .firstOrNull { it.optString("id") == base.id }?.optString("kind") == "custom"
-        btnDelete.isEnabled = isCustom
-        var dialog: AlertDialog? = null
-        fun commit(asNew: Boolean) {
-            if (nodeDirty) commitNode()
-            edit.put("name", nameEdit.text.toString().trim().ifEmpty { base.name })
-            edit.put("palette", JSONObject().apply {
-                for ((key, et) in dayFields) put(key, et.text.toString().trim())
-            })
-            edit.put("nightPalette", JSONObject().apply {
-                for ((key, et) in nightFields) put(key, et.text.toString().trim())
-            })
-            edit.put("nodes", JSONArray().apply { nodes.take(ThemeNodeSpec.MAX_NODES).forEach { put(it.toJson()) } })
-            try {
-                val saved = themeManager.saveCustom(edit, asNew || !isCustom)
-                setupThemeUi()
-                refreshTheme()
-                appendLog("已保存自定义主题：${saved.name}（${saved.id}）")
-                Toast.makeText(this, "主题已生效：${saved.name}", Toast.LENGTH_SHORT).show()
-                dialog?.dismiss()
-            } catch (e: Exception) {
-                Toast.makeText(this, "保存失败：${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
-        btnSave.setOnClickListener { commit(false) }
-        btnSaveAs.setOnClickListener { commit(true) }
-        btnDelete.setOnClickListener {
-            if (themeManager.deleteCustom(base.id)) {
-                setupThemeUi()
-                refreshTheme()
-                appendLog("已删除自定义主题：${base.id}")
-                Toast.makeText(this, "已删除自定义主题", Toast.LENGTH_SHORT).show()
-                dialog?.dismiss()
-            }
-        }
-        btnCancel.setOnClickListener { dialog?.dismiss() }
-        dialog = AlertDialog.Builder(this)
-            .setTitle("编辑主题 · ${base.name}")
-            .setView(scroll)
-            .setNegativeButton("关闭", null)
-            .show()
-    }
-
     /** 打开应用时按已保存角色自动拉起服务；首次安装保留设置面板便于配置。 */
     private fun autoStartIfAllowed() {
         if (!BootStartReceiver.isEnabled(this)) {
@@ -558,10 +322,11 @@ class MainActivity : Activity() {
     }
 
     private fun startBridge(fromAuto: Boolean = false) {
-        val port = portEdit.text.toString().trim().toIntOrNull() ?: NavLinkServer.DEFAULT_PORT
+        var port = portEdit.text.toString().trim().toIntOrNull() ?: NavLinkServer.DEFAULT_PORT
         if (port !in 1..65535) {
             appendLog("端口无效，已使用默认端口 ${NavLinkServer.DEFAULT_PORT}")
-            portEdit.setText(NavLinkServer.DEFAULT_PORT.toString())
+            port = NavLinkServer.DEFAULT_PORT
+            portEdit.setText(port.toString())
         }
         val rawAmap = amapPackageEdit.text.toString().trim()
         val amapPackage = if (rawAmap.isEmpty()) null else AmapTargetResolver.normalizePackage(rawAmap)
@@ -670,11 +435,5 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_DOC = 2026
-        private val PALETTE_LABELS = listOf(
-            "primary" to "主文字", "secondary" to "次文字", "guide" to "引导/强调色",
-            "danger" to "危险红", "camera" to "提醒黄", "ribbon" to "光毯底色",
-            "ribbonActive" to "推荐车道光毯", "background" to "画布背景",
-            "surface" to "面板底色", "muted" to "弱化灰",
-        )
     }
 }

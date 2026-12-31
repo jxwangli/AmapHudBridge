@@ -277,6 +277,51 @@ class ThemeSystemTest {
         assertEquals(custom.nodes, custom.withBaselineNodes().nodes)
     }
 
+    @Test
+    fun 随帧主题保留节点父子层级与锁定并钳制坐标() {
+        val root = ThemeNodeSpec("grp", "GROUP", 10f, 5f, 100f, 50f, locked = true)
+        val child = ThemeNodeSpec("child", "GUIDE_ARROW", 4f, 6f, 20f, 20f, parentId = "grp")
+        val spec = ThemeSpec(id = "tree_theme", nodes = listOf(root, child))
+        val decoded = ThemeSpec.fromCompactJson(spec.compactJson())!!
+        assertEquals(2, decoded.nodes.size)
+        assertEquals("grp", decoded.nodes[1].parentId)
+        assertTrue(decoded.nodes[0].locked)
+
+        val wild = JSONObject(spec.compactJson()).put("nodes", JSONArray().put(JSONObject()
+            .put("id", "wild").put("component", "GUIDE_ARROW")
+            .put("transform", JSONObject().put("x", 9999).put("y", -9999).put("width", 9999).put("height", 0))))
+        val clamped = ThemeSpec.fromCompactJson(wild.toString())!!.nodes.first()
+        assertEquals(280f, clamped.x, 0.01f)
+        assertEquals(-40f, clamped.y, 0.01f)
+        assertEquals(240f, clamped.width, 0.01f)
+        assertEquals(1f, clamped.height, 0.01f)
+    }
+
+    @Test
+    fun V2主题包拒绝夜间变体非法节点树() {
+        val entries = readZip(ThemePackCodec.exportZip(ThemeSpec(id = "variant_defense", nightPalette = HudPalette())))
+        entries["variants/night.json"] = JSONObject()
+            .put("nodes", JSONArray()
+                .put(JSONObject().put("id", "a").put("parentId", "b").put("transform", JSONObject().put("x", 0).put("y", 0)))
+                .put(JSONObject().put("id", "b").put("parentId", "a").put("transform", JSONObject().put("x", 0).put("y", 0))))
+            .toString().toByteArray()
+        assertReject(writeZip(entries), "夜间变体")
+    }
+
+    @Test
+    fun 节点树校验拒绝空ID重复ID与父子环() {
+        val ok = listOf(ThemeNodeSpec("a", "GROUP", 0f, 0f, 10f, 10f),
+            ThemeNodeSpec("b", "GUIDE_ARROW", 0f, 0f, 10f, 10f, parentId = "a"))
+        assertNull(com.amaphud.bridge.theme.ThemeNodeTree.validate(ok))
+        assertTrue(com.amaphud.bridge.theme.ThemeNodeTree.validate(ok + ok.first()) != null)
+        assertTrue(com.amaphud.bridge.theme.ThemeNodeTree.validate(
+            listOf(ThemeNodeSpec("", "GROUP", 0f, 0f, 10f, 10f))
+        ) != null)
+        assertTrue(com.amaphud.bridge.theme.ThemeNodeTree.validate(
+            listOf(ThemeNodeSpec("a", "GROUP", 0f, 0f, 10f, 10f, parentId = "a"))
+        ) != null)
+    }
+
     private fun assertReject(bytes: ByteArray, expect: String) {
         val err = runCatching { ThemePackCodec.parse(bytes) }.exceptionOrNull()
         assertTrue("期望拒绝包含「$expect」的包，实际=${err?.message}", err != null && expect in err.message.orEmpty())
