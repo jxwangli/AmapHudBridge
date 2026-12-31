@@ -12,9 +12,25 @@
     <string name="label_status">状态</string>
     <string name="notify_title">高德导航 HUD 投屏运行中</string>
     <string name="demo_mode">演示数据模式（无高德时用于 HUD 联调）</string>
-    <string name="label_amap_source">高德地图来源（留空自动识别）</string>
-    <string name="hint_amap_package">包名，如 com.autonavi.amapauto</string>
+    <string name="label_amap_source">导航来源（留空自动识别）</string>
+    <string name="hint_amap_package">导航包名，如 com.autonavi.amapauto</string>
+    <string name="hint_cruise_package">巡航来源包名（留空跟随导航来源）</string>
     <string name="btn_scan_amap">扫描高德</string>
     <string name="auto_start_mode">自动运行（开机通电或打开应用时自动按当前角色启动）</string>
     <string name="auto_discover_mode">局域网自动发现（免填车机 IP，自动连接采集端）</string>
+    <string name="label_theme_section">主题模式（V2 主题包 · 即时生效）</string>
+    <string name="label_theme">主题 / 主题包</string>
+    <string name="label_layout">布局</string>
+    <string name="label_accent">强调色</string>
+    <string name="label_daynight">日夜模式</string>
+    <string name="label_scale">缩放</string>
+    <string name="label_brightness">亮度</string>
+    <string name="btn_import_theme">导入 V2 主题包</string>
+    <string name="btn_export_theme">导出当前主题</string>
+    <string name="btn_edit_theme">编辑当前主题（配色 / 节点 / 另存）</string>
+    <string name="chk_mirror">水平镜像（挡风玻璃投影）</string>
+    <string name="chk_rotate">旋转 180°</string>
+    <string name="chk_compact">精简画面</string>
+    <string name="chk_tmc">TMC 路况条</string>
+    <string name="chk_exit">高速出口牌</string>
 </resources>

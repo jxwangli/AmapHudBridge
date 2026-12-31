@@ -72,4 +72,29 @@ class AmapTargetResolverTest {
         assertTrue(AmapSourceFilter.shouldAcceptBroadcast(null, "com.autonavi.amapauto", false))
         assertFalse(AmapSourceFilter.shouldAcceptBroadcast("com.autonavi.minimap", "com.autonavi.amapauto", false))
     }
+
+    @Test
+    fun navAndCruiseSourcesAreSeparatedByBroadcastType() {
+        val nav = "com.autonavi.amapauto"
+        val cruise = "com.autonavi.minimap"
+        val guide = org.wulingcluster.hub.nav.AmapNavProtocolParser.BC_GUIDE
+        val cruiseInfo = org.wulingcluster.hub.nav.AmapNavProtocolParser.BC_CRUISE_INFO
+
+        // 引导/车道/路线类广播只认导航来源
+        assertTrue(AmapSourceFilter.shouldAcceptBroadcast(nav, nav, cruise, true, guide))
+        assertFalse(AmapSourceFilter.shouldAcceptBroadcast(cruise, nav, cruise, true, guide))
+
+        // 巡航信息/当前道路/定位/状态类广播两个来源都接受
+        assertTrue(AmapSourceFilter.shouldAcceptBroadcast(cruise, nav, cruise, true, cruiseInfo))
+        assertTrue(AmapSourceFilter.shouldAcceptBroadcast(nav, nav, cruise, true, cruiseInfo))
+
+        // 第三方高德包仍被隔离，无名广播在 AIDL 活跃时丢弃
+        assertFalse(AmapSourceFilter.shouldAcceptBroadcast("com.autonavi.other", nav, cruise, true, cruiseInfo))
+        assertFalse(AmapSourceFilter.shouldAcceptBroadcast(null, nav, cruise, true, cruiseInfo))
+        assertTrue(AmapSourceFilter.shouldAcceptBroadcast(null, nav, cruise, false, cruiseInfo))
+
+        // 巡航来源留空时跟随导航来源，等同单来源行为
+        assertTrue(AmapSourceFilter.shouldAcceptBroadcast(nav, nav, null, true, guide))
+        assertFalse(AmapSourceFilter.shouldAcceptBroadcast(cruise, nav, null, true, cruiseInfo))
+    }
 }

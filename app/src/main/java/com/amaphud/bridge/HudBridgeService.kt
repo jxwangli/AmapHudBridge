@@ -17,6 +17,10 @@ import com.amaphud.bridge.core.DemoFrameGenerator
 import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.core.NavSnapshotCodec
 import com.amaphud.bridge.net.HudWebServer
+import com.amaphud.bridge.theme.ThemeManager
+import com.amaphud.bridge.theme.themeFromEditableJson
+import com.amaphud.bridge.theme.toEditableJson
+import com.amaphud.bridge.theme.withBaselineNodes
 import com.amaphud.bridge.net.LanDiscovery
 import com.amaphud.bridge.net.NavLinkClient
 import com.amaphud.bridge.net.NavLinkServer
@@ -42,20 +46,25 @@ class HudBridgeService : Service() {
     private var currentPort: Int = NavLinkServer.DEFAULT_PORT
     private var currentHost: String = ""
     private var currentAmapPackage: String? = null
+    private var currentCruiseAmapPackage: String? = null
     private var currentDemo: Boolean = false
     private var currentAutoDiscover: Boolean = true
+    private val themeManager by lazy { ThemeManager(applicationContext) }
+    @Volatile private var dayNight: Int = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) return START_NOT_STICKY
         stopAll()
+        activeService = this
         startForeground(NOTIFY_ID, buildNotification())
 
         currentRole = intent.getStringExtra(EXTRA_ROLE) ?: ROLE_COLLECTOR
         currentHost = intent.getStringExtra(EXTRA_HOST)?.trim().orEmpty()
         currentPort = intent.getIntExtra(EXTRA_PORT, NavLinkServer.DEFAULT_PORT)
         currentAmapPackage = intent.getStringExtra(EXTRA_AMAP_PACKAGE)?.trim().orEmpty().ifEmpty { null }
+        currentCruiseAmapPackage = intent.getStringExtra(EXTRA_AMAP_CRUISE_PACKAGE)?.trim().orEmpty().ifEmpty { null }
         currentAutoDiscover = intent.getBooleanExtra(EXTRA_AUTO_DISCOVER, true)
         currentDemo = intent.getBooleanExtra(EXTRA_DEMO, false)
         connectedKey = ""
@@ -86,23 +95,86 @@ class HudBridgeService : Service() {
                     stateProvider = { currentState() },
                     onOverride = { frame -> applyOverride(frame) },
                     onConfig = { json -> applyConfig(json) },
+                    themeStateProvider = { themeManager.stateJson() },
+                    onThemeSettings = { json ->
+                        themeManager.applySettings(json)
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "主题设置已生效")
+                        deliverLast()
+                    },
+                    onThemeImport = { bytes ->
+                        val spec = themeManager.importPack(bytes)
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "已导入 V2 主题包：${spec.name}")
+                        deliverLast()
+                    },
+                    themeExportProvider = { id -> themeManager.exportPack(id) },
+                    themeEditProvider = { id -> themeManager.editableJson(id) },
+                    onThemeEdit = { json, asNew ->
+                        val spec = themeManager.saveCustom(json, asNew)
+                        themeManager.clearDraft()
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "主题已保存：${spec.name}")
+                        deliverLast()
+                        spec.id
+                    },
+                    onThemeDelete = { id ->
+                        val deleted = themeManager.deleteCustom(id)
+                        if (deleted) {
+                            BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "已删除自定义主题：$id")
+                            deliverLast()
+                        }
+                        deleted
+                    },
+                    studioStateProvider = { studioStateJson() },
+                    onStudioDraft = { obj ->
+                        val spec = themeFromEditableJson(obj)
+                            ?: throw IllegalArgumentException("草稿内容无效")
+                        themeManager.saveDraft(spec)
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "工作室草稿已保存（未影响线上主题）")
+                    },
+                    onStudioApply = { obj ->
+                        val draftObj = obj.optJSONObject("theme") ?: themeManager.loadDraft()?.toEditableJson()
+                            ?: throw IllegalArgumentException("没有可应用的工作室草稿")
+                        val spec = themeManager.saveCustom(draftObj, asNew = false)
+                        themeManager.clearDraft()
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "工作室主题已应用：${spec.name}")
+                        deliverLast()
+                        spec.id
+                    },
+                    onStudioReset = {
+                        themeManager.clearDraft()
+                        BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), "工作室草稿已丢弃")
+                    },
                 ).also { it.start() }
                 discovery = LanDiscovery { msg -> BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), msg) }
                     .also { it.startCollector(currentPort, HudWebServer.DEFAULT_PORT) }
                 if (currentDemo) {
                     startDemoFeed()
                 } else {
+                    val navLabel = currentAmapPackage ?: "自动识别"
+                    val cruiseLabel = currentCruiseAmapPackage ?: "跟随导航来源"
                     BridgeBus.emit(
                         HudFrame(type = HudFrame.TYPE_STATUS),
-                        if (currentAmapPackage == null) "采集端已启动，正在自动识别高德地图" else "采集端已启动，指定高德：$currentAmapPackage"
+                        "采集端已启动，导航来源：$navLabel；巡航来源：$cruiseLabel"
                     )
                     navClient = AmapNavBridgeClient(
                         context = applicationContext,
                         onSnapshotChanged = { snapshot ->
-                            deliver(NavSnapshotCodec.toHudFrame(snapshot, SystemClock.elapsedRealtime()))
+                            deliver(
+                                NavSnapshotCodec.toHudFrame(
+                                    snapshot,
+                                    SystemClock.elapsedRealtime(),
+                                    dayNight = dayNight,
+                                )
+                            )
                         },
                         onLog = { _, msg -> BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), msg) },
                         targetPackage = currentAmapPackage,
+                        onDayNight = { value ->
+                            if (dayNight != value) {
+                                dayNight = value
+                                deliverLast()
+                            }
+                        },
+                        cruisePackage = currentCruiseAmapPackage,
                     ).also { it.start() }
                 }
             }
@@ -112,13 +184,23 @@ class HudBridgeService : Service() {
 
     override fun onDestroy() {
         stopAll()
+        if (activeService === this) activeService = null
         super.onDestroy()
     }
 
     /** 真实帧与手机网页手动覆盖帧在此仲裁；覆盖期间 TCP、网页与本地 HUD 全部同源。 */
     private fun deliver(real: HudFrame) {
         lastRealFrame = real
-        val frame = overrideFrame?.copy(ts = System.currentTimeMillis()) ?: real
+        val ov = overrideFrame
+        // 覆盖帧不能回写到 lastRealFrame，否则「恢复实时数据」会把覆盖帧当成真实帧重发。
+        publish(if (ov != null) ov.copy(ts = System.currentTimeMillis()) else real)
+    }
+
+    private fun publish(base: HudFrame) {
+        val frame = base.copy(
+            themeSpec = themeManager.current().compactJson(),
+            dayNight = dayNight,
+        )
         server?.publish(frame)
         web?.publish(frame)
         BridgeBus.emit(
@@ -127,10 +209,21 @@ class HudBridgeService : Service() {
         )
     }
 
+    /** 主题/昼夜变化后立即重发最后一帧，无需等下一条高德导航数据。 */
+    private fun deliverLast() {
+        val ov = overrideFrame
+        if (ov != null) {
+            publish(ov.copy(ts = System.currentTimeMillis()))
+            return
+        }
+        lastRealFrame?.let { publish(it) }
+    }
+
     private fun applyOverride(frame: HudFrame?) {
         overrideFrame = frame
-        if (frame != null) deliver(frame)
-        else lastRealFrame?.let { deliver(it) }
+        // 恢复实时数据时回放最近一帧真实数据；此前从未收到真实帧则回到空帧（显示端回到等待态）。
+        val base = frame ?: lastRealFrame ?: HudFrame.EMPTY
+        publish(base.copy(ts = System.currentTimeMillis()))
     }
 
     private fun currentState(): JSONObject {
@@ -140,11 +233,28 @@ class HudBridgeService : Service() {
             .put("port", currentPort)
             .put("host", currentHost)
             .put("amapPackage", currentAmapPackage.orEmpty())
+            .put("amapNavPackage", currentAmapPackage.orEmpty())
+            .put("amapCruisePackage", currentCruiseAmapPackage.orEmpty())
             .put("demo", currentDemo)
             .put("autoDiscover", currentAutoDiscover)
             .put("autoStart", BootStartReceiver.isEnabled(this))
             .put("override", overrideFrame != null)
             .put("webPort", HudWebServer.DEFAULT_PORT)
+            .put("theme", themeManager.current().compactJson())
+            .put("themeId", themeManager.current().id)
+            .put("themes", themeManager.listThemes().let { org.json.JSONArray(it) })
+    }
+
+    private fun studioStateJson(): JSONObject {
+        val applied = themeManager.current()
+        val draft = (themeManager.loadDraft() ?: applied).withBaselineNodes()
+        val kind = themeManager.listThemes()
+            .firstOrNull { it.optString("id") == applied.id }?.optString("kind") ?: "builtin"
+        return JSONObject()
+            .put("draft", draft.toEditableJson().put("kind", "draft"))
+            .put("applied", applied.toEditableJson().put("kind", kind))
+            .put("appliedKind", kind)
+            .put("hasDraft", themeManager.hasDraft())
     }
 
     private fun applyConfig(json: JSONObject) {
@@ -153,12 +263,21 @@ class HudBridgeService : Service() {
         val role = if (json.has("role")) json.optString("role") else currentRole
         val port = if (json.has("port")) json.optInt("port") else currentPort
         val host = if (json.has("host")) json.optString("host") else currentHost
-        val amapPackage = if (json.has("amapPackage")) json.optString("amapPackage") else currentAmapPackage.orEmpty()
+        val amapPackage = when {
+            json.has("amapNavPackage") -> json.optString("amapNavPackage")
+            json.has("amapPackage") -> json.optString("amapPackage")
+            else -> currentAmapPackage.orEmpty()
+        }
+        val cruisePackage = if (json.has("amapCruisePackage")) {
+            json.optString("amapCruisePackage")
+        } else currentCruiseAmapPackage.orEmpty()
         val demo = if (json.has("demo")) json.optBoolean("demo") else currentDemo
         val autoDiscover = if (json.has("autoDiscover")) json.optBoolean("autoDiscover") else currentAutoDiscover
         editor.putString(BridgeConfig.KEY_ROLE, role)
         editor.putString(BridgeConfig.KEY_PORT, port.toString())
         editor.putString(BridgeConfig.KEY_HOST, if (autoDiscover) "" else host)
+        editor.putString(BridgeConfig.KEY_AMAP_NAV_PACKAGE, amapPackage)
+        editor.putString(BridgeConfig.KEY_AMAP_CRUISE_PACKAGE, cruisePackage)
         editor.putString(BridgeConfig.KEY_AMAP_PACKAGE, amapPackage)
         editor.putBoolean(BridgeConfig.KEY_DEMO, demo)
         editor.putBoolean(BridgeConfig.KEY_AUTO_DISCOVER, autoDiscover)
@@ -175,6 +294,7 @@ class HudBridgeService : Service() {
                 this, role, if (autoDiscover) "" else host, port,
                 demo = demo,
                 amapPackage = amapPackage.ifEmpty { null },
+                cruisePackage = cruisePackage.ifEmpty { null },
                 autoDiscover = autoDiscover,
             )
         )
@@ -264,6 +384,7 @@ class HudBridgeService : Service() {
         const val EXTRA_PORT = "port"
         const val EXTRA_DEMO = "demo"
         const val EXTRA_AMAP_PACKAGE = "amap_package"
+        const val EXTRA_AMAP_CRUISE_PACKAGE = "amap_cruise_package"
         const val EXTRA_AUTO_DISCOVER = "auto_discover"
         const val ROLE_COLLECTOR = "collector"
         const val ROLE_DISPLAY = "display"
@@ -271,6 +392,15 @@ class HudBridgeService : Service() {
         private const val CHANNEL_ID = "amap_hud_bridge"
         private const val NOTIFY_ID = 1001
         private const val DEMO_INTERVAL_MS = 250L
+        @Volatile private var activeService: HudBridgeService? = null
+
+        /** 供设置界面/工作室在修改主题后立即同步所有显示端；先重读持久化主题，避免服务实例缓存旧值。 */
+        fun refreshTheme() {
+            activeService?.let { svc ->
+                svc.themeManager.reload()
+                svc.deliverLast()
+            }
+        }
 
         fun intent(
             context: Context,
@@ -279,6 +409,7 @@ class HudBridgeService : Service() {
             port: Int,
             demo: Boolean = false,
             amapPackage: String? = null,
+            cruisePackage: String? = null,
             autoDiscover: Boolean = true,
         ): Intent = Intent(context, HudBridgeService::class.java)
             .putExtra(EXTRA_ROLE, role)
@@ -286,6 +417,7 @@ class HudBridgeService : Service() {
             .putExtra(EXTRA_PORT, port)
             .putExtra(EXTRA_DEMO, demo)
             .putExtra(EXTRA_AMAP_PACKAGE, amapPackage)
+            .putExtra(EXTRA_AMAP_CRUISE_PACKAGE, cruisePackage)
             .putExtra(EXTRA_AUTO_DISCOVER, autoDiscover)
     }
 }

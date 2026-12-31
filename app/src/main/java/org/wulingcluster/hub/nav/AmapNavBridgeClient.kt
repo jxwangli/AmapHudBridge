@@ -35,12 +35,15 @@ class AmapNavBridgeClient(
     private val onSnapshotChanged: (ClusterNavSnapshot) -> Unit,
     private val onLog: (level: String, message: String) -> Unit = { _, _ -> },
     private val targetPackage: String? = null,
+    private val onDayNight: (Int) -> Unit = {},
+    private val cruisePackage: String? = null,
 ) : ClusterNavDataSource {
 
     private val appContext = context.applicationContext
     private val author = appContext.packageName
     private val connLock = Any()
     @Volatile private var selectedPackage: String? = null
+    @Volatile private var acceptedCruisePackage: String? = null
     @Volatile private var resolvedServiceClass: String? = null
 
     @Volatile private var pump: NavReducerPump? = null
@@ -79,6 +82,12 @@ class AmapNavBridgeClient(
             AmapTargetResolver.discover(appContext), wanted
         ) ?: AmapTarget(AMAP_PACKAGE)
         selectedPackage = target.packageName
+        val wantedCruise = AmapTargetResolver.normalizePackage(cruisePackage)
+        acceptedCruisePackage = if (wantedCruise != null && AmapTargetResolver.isInstalled(appContext, wantedCruise)) {
+            wantedCruise
+        } else {
+            target.packageName
+        }
         resolvedServiceClass = target.serviceClass
 
         val io: Handler
@@ -122,9 +131,16 @@ class AmapNavBridgeClient(
             attemptBindOnIo()
         }
         val sourceLabel = if (wanted == null) "自动识别" else "指定"
-        onLog("info", "高德导航客户端已启动（$sourceLabel：${target.packageName}）")
+        val cruiseLabel = if (wantedCruise == null) "跟随导航来源" else "指定"
+        onLog(
+            "info",
+            "高德导航客户端已启动（导航来源[$sourceLabel]：${target.packageName}；巡航来源[$cruiseLabel]：${acceptedCruisePackage}）"
+        )
         if (wanted != null && !AmapTargetResolver.isInstalled(appContext, wanted)) {
-            onLog("warn", "指定的高德地图未安装：$wanted，将尝试绑定并等待重连")
+            onLog("warn", "指定的导航来源未安装：$wanted，将尝试绑定并等待重连")
+        }
+        if (wantedCruise != null && !AmapTargetResolver.isInstalled(appContext, wantedCruise)) {
+            onLog("warn", "指定的巡航来源未安装：$wantedCruise，巡航广播将回退到导航来源")
         }
     }
 
@@ -223,11 +239,19 @@ class AmapNavBridgeClient(
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (pump !== session || intent?.action != AmapNavProtocolParser.ACTION_AMAP_BROADCAST) return
                 val aidlActive = synchronized(connLock) { activeBinder != null }
+                val reader = extractSafeExtras(intent) ?: return
+                val type = reader.getInt(AmapNavProtocolParser.KEY_TYPE) ?: -1
                 if (!AmapSourceFilter.shouldAcceptBroadcast(
-                        intent.getPackage(), selectedPackage, aidlActive
+                        intent.getPackage(), selectedPackage, acceptedCruisePackage, aidlActive, type
                     )
                 ) return
-                val reader = extractSafeExtras(intent) ?: return
+                // 高德 10019 状态广播：37=白天、38=夜间，供主题 AUTO 模式跟随。
+                if (type == AmapNavProtocolParser.BC_STATE) {
+                    when (reader.getInt("EXTRA_STATE")) {
+                        37 -> onDayNight(1)
+                        38 -> onDayNight(2)
+                    }
+                }
                 session.event {
                     AmapNavProtocolParser.parseBroadcast(reader, NavChannelSource.BROADCAST)
                 }

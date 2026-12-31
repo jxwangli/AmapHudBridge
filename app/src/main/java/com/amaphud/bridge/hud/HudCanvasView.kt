@@ -12,21 +12,20 @@ import android.util.AttributeSet
 import android.view.View
 import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.core.HudTurnGlyph
+import com.amaphud.bridge.theme.DayNightMode
+import com.amaphud.bridge.theme.HudLayout
+import com.amaphud.bridge.theme.HudPalette
+import com.amaphud.bridge.theme.ThemeNodeSpec
+import com.amaphud.bridge.theme.ThemeNodeTree
+import com.amaphud.bridge.theme.ThemeSpec
 import org.wulingcluster.sdk.NavMode
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 依据 2025–2026 年真车 HUD 实拍（方程豹钛7、领克、极氪7X、小鹏 G7、极狐阿尔法 S5、
- * 腾势 N9、车萝卜后装实拍）抽象的共同图形语言，不是对某一台车或车机导航界面的照抄：
- *
- * 真车 HUD 的共同结构 —— 「中央对称水平三层带」：
- * 1) 上层引导：左上白色转向实心箭头 + 距离 + 路名；右上细线车道箭头排（推荐车道青蓝高亮）；
- * 2) 中层核心仪表：红圈限速在左、超大车速居中、三灯圆标与倒计时在右；
- * 3) 下层贴地 AR 光毯：青绿半透明透视路面 + 车道分隔 + 白色大箭头 + 本车三角。
- *
- * 巡航模式只撤掉转向箭头与车道排，车速、限速、灯态、光毯保持，
- * 上层左侧改为当前道路名。统一按 240×120（2:1）基准等比居中缩放，适配任意画布尺寸。
+ * 真车 HUD「中央对称水平三层带」渲染器，支持 V2 主题包、日夜自适应、4 种布局、
+ * 13 色强调、0.5–2.0× 缩放、镜像/旋转/亮度，以及 TMC 路况条、多方向红绿灯、
+ * 高速出口牌。统一按 240×120（2:1）基准等比居中缩放。
  */
 class HudCanvasView @JvmOverloads constructor(
     context: Context,
@@ -36,6 +35,8 @@ class HudCanvasView @JvmOverloads constructor(
     private data class AlertItem(val key: String, val label: String, val tone: Int, val icon: Int = ICON_CAMERA)
 
     private var frame: HudFrame = HudFrame.EMPTY
+    private var theme: ThemeSpec = ThemeSpec()
+    private var lastThemeSpec: String? = null
     private var pinnedAlert: AlertItem? = null
     private var pinnedUntilMs = 0L
 
@@ -58,7 +59,7 @@ class HudCanvasView @JvmOverloads constructor(
     private val box = RectF()
     private val alertRelease = Runnable { invalidate() }
 
-    fun update(frame: HudFrame, statusLine: String? = null) {
+    fun update(frame: HudFrame, statusLine: String? = null, themeOverride: ThemeSpec? = null) {
         val now = SystemClock.uptimeMillis()
         val incoming = alertOf(frame)
         if (incoming != null) {
@@ -68,6 +69,14 @@ class HudCanvasView @JvmOverloads constructor(
             pinnedAlert = null
         }
         this.frame = frame
+        // 随帧主题串通常每帧相同：缓存已解析结果，避免持续导航时每帧重复解析主题 JSON
+        val parsed = when {
+            themeOverride != null -> themeOverride.also { lastThemeSpec = null }
+            frame.themeSpec.isNotEmpty() && frame.themeSpec != lastThemeSpec ->
+                ThemeSpec.fromCompactJson(frame.themeSpec)?.also { lastThemeSpec = frame.themeSpec }
+            else -> null
+        }
+        if (parsed != null) theme = parsed
         removeCallbacks(alertRelease)
         if (pinnedAlert != null) postDelayed(alertRelease, ALERT_MIN_HOLD_MS)
         invalidate()
@@ -75,22 +84,36 @@ class HudCanvasView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.BLACK)
-        val scale = minOf(width / 240f, height / 120f)
-        if (scale <= 0f) return
+        val night = theme.isNight(frame.dayNight)
+        val pal = theme.resolvedPalette(night)
+        canvas.drawColor(parse(pal.background))
+
+        val baseScale = minOf(width / 240f, height / 120f)
+        if (baseScale <= 0f) return
         canvas.save()
+        if (theme.rotation180) canvas.rotate(180f, width / 2f, height / 2f)
+        if (theme.mirror) {
+            canvas.translate(width.toFloat(), 0f)
+            canvas.scale(-1f, 1f)
+        }
+        val scale = baseScale * theme.scale
         canvas.translate((width - 240f * scale) / 2f, (height - 120f * scale) / 2f)
         canvas.scale(scale, scale)
-        drawHudBand(canvas, 1f)
+        drawHudBand(canvas, 1f, night, pal)
         canvas.restore()
+
+        if (theme.brightness < 100) {
+            canvas.save()
+            canvas.drawColor(Color.argb(((100 - theme.brightness) * 255f / 100f).toInt(), 0, 0, 0))
+            canvas.restore()
+        }
     }
 
-    // ---------- 真车 HUD 中央对称三层带（240×120 基准，宽屏等比放大） ----------
+    // ---------- 中央对称三层带（240×120 基准） ----------
 
-    /** s 为 240×120 基准到当前逻辑画布的缩放比例。 */
-    private fun drawHudBand(c: Canvas, s: Float) {
+    private fun drawHudBand(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         if (frame.mode == NavMode.STANDBY) {
-            paint.color = COLOR_SECONDARY
+            paint.color = parse(pal.secondary)
             paint.textSize = 15f * s
             paint.textAlign = Paint.Align.CENTER
             c.drawText("等待高德导航数据", 120f * s, 62f * s, paint)
@@ -99,48 +122,68 @@ class HudCanvasView @JvmOverloads constructor(
         }
         val navigating = frame.mode == NavMode.NAVIGATING
         val overspeed = frame.limitedSpeed > 0 && frame.speedKmh > frame.limitedSpeed
+        val minimal = theme.layout == HudLayout.MINIMAL || theme.compact
+        val pill = theme.layout == HudLayout.PILL && !theme.compact
+
+        if (pill) drawPillBackdrop(c, s, night, pal)
 
         // 1) 上层引导
-        drawUpperGuidance(c, s, navigating)
+        drawUpperGuidance(c, s, navigating, night, pal, minimal)
+        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, night, pal)
+        if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, pal)
 
         // 2) 中层核心仪表：限速 | 车速 | 灯态/事件
-        drawCompactSpeedLimit(c, 26f * s, 66f * s, 15f * s, frame.limitedSpeed)
-        drawCompactSpeed(c, 120f * s, 78f * s, 38f * s, overspeed)
-        drawCompactLightOrEvent(c, s)
+        val limitPos = nodePos("SPEED_LIMIT", 26f, 66f)
+        val speedPos = nodePos("SPEED_VALUE", 120f, 78f, baselineRatio = 0.7f)
+        val speedSize = (nodeFor("SPEED_VALUE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 38f) * s
+        drawCompactSpeedLimit(c, limitPos.first * s, limitPos.second * s, 15f * s, frame.limitedSpeed, pal)
+        drawCompactSpeed(c, speedPos.first * s, speedPos.second * s, speedSize, overspeed, pal)
+        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
 
-        // 3) 下层贴地 AR 光毯
-        drawGroundRibbon(c, s, navigating)
+        // 3) 下层贴地 AR 光毯 / TMC 路况条
+        if (!minimal) drawGroundRibbon(c, s, navigating, pal)
+        if (!minimal && theme.showTmc && frame.tmcSegments.isNotEmpty()) drawTmcBar(c, s, night, pal)
     }
 
     /** 上层：左转向箭头+距离+路名，右细线车道箭头排；巡航时左侧换为道路名。 */
-    private fun drawUpperGuidance(c: Canvas, s: Float, navigating: Boolean) {
+    private fun drawUpperGuidance(c: Canvas, s: Float, navigating: Boolean, night: Boolean, pal: HudPalette, minimal: Boolean) {
+        val primary = nodeColor("GUIDE_ARROW", night, parse(pal.primary))
+        val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
         if (navigating) {
-            val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
-            drawSolidNavArrow(c, glyph, 22f * s, 19f * s, 30f * s, COLOR_PRIMARY, 5.4f * s)
-            paint.color = COLOR_PRIMARY
-            paint.textSize = 20f * s
+            val arrowNode = nodeFor("GUIDE_ARROW", night, navigating)
+            val arrowSize = arrowNode?.let { minOf(it.width, it.height) } ?: 30f
+            val arrowRect = arrowNode?.let { ThemeNodeTree.worldRect(it.id, theme.nodes) }
+            val arrowCx = (arrowRect?.let { it.x + it.width / 2f } ?: 22f)
+            val arrowCy = (arrowRect?.let { it.y + it.height / 2f } ?: 19f)
+            drawSolidNavArrow(
+                c, glyph, arrowCx * s, arrowCy * s, arrowSize * s, primary,
+                (arrowSize * 0.18f).coerceIn(2f, 8f) * s,
+            )
+            val distPos = nodePos("GUIDE_DISTANCE", 42f, 26f)
+            val distSize = (nodeFor("GUIDE_DISTANCE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 20f) * s
+            paint.color = nodeColor("GUIDE_DISTANCE", night, parse(pal.primary))
+            paint.textSize = distSize
             paint.textAlign = Paint.Align.LEFT
-            c.drawText(formatDistance(frame.segRemainDis), 42f * s, 26f * s, paint)
-            paint.color = COLOR_SECONDARY
+            c.drawText(formatDistance(frame.segRemainDis), distPos.first * s, distPos.second * s, paint)
+            val roadPos = nodePos("GUIDE_ROAD", 42f, 38f)
+            paint.color = nodeColor("GUIDE_ROAD", night, parse(pal.secondary))
             paint.textSize = 11f * s
-            c.drawText(fit(frame.nextRoad.ifEmpty { frame.road }, 9), 42f * s, 38f * s, paint)
+            c.drawText(fit(frame.nextRoad.ifEmpty { frame.road }, 9), roadPos.first * s, roadPos.second * s, paint)
         } else {
-            paint.color = COLOR_PRIMARY
+            val roadPos = nodePos("GUIDE_ROAD", 8f, 25f)
+            paint.color = nodeColor("GUIDE_ROAD", night, parse(pal.primary))
             paint.textSize = 16f * s
             paint.textAlign = Paint.Align.LEFT
-            c.drawText(fit(frame.road.ifEmpty { "当前道路" }, 11), 8f * s, 25f * s, paint)
-            paint.color = COLOR_GUIDE
+            c.drawText(fit(frame.road.ifEmpty { "当前道路" }, 11), roadPos.first * s, roadPos.second * s, paint)
+            paint.color = parse(pal.guide)
             paint.textSize = 11f * s
             c.drawText("道路巡航", 8f * s, 38f * s, paint)
         }
-        if (navigating) drawCompactLaneArrows(c, s)
+        if (navigating && !minimal) drawCompactLaneArrows(c, s, night, pal)
     }
 
-    /**
-     * 细线车道箭头排（方程豹钛7 / 理想 / 高德车道级共性）：
-     * 白色细线箭头 + 推荐车道青蓝高亮与下方短横，取代色块车道条。
-     */
-    private fun drawCompactLaneArrows(c: Canvas, s: Float) {
+    /** 细线车道箭头排：白色细线箭头 + 推荐车道高亮与下方短横。 */
+    private fun drawCompactLaneArrows(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val count = frame.laneIcons.size.coerceAtMost(5)
         if (count == 0) return
         val cell = 18f * s
@@ -150,10 +193,10 @@ class HudCanvasView @JvmOverloads constructor(
         for (i in 0 until count) {
             val cx = x0 + (i + 0.5f) * cell
             val active = i == advised
-            val color = if (active) COLOR_GUIDE else COLOR_SECONDARY
+            val color = if (active) nodeColor("LANE_ARROWS", night, parse(pal.guide)) else parse(pal.secondary)
             drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, y + 8f * s, 12f * s, color, 2.1f * s)
             if (active) {
-                strokePaint.color = COLOR_GUIDE
+                strokePaint.color = color
                 strokePaint.strokeWidth = 2.4f * s
                 path.reset()
                 path.moveTo(cx - 5f * s, y + 18f * s)
@@ -163,15 +206,15 @@ class HudCanvasView @JvmOverloads constructor(
         }
     }
 
-    /** 红圈限速牌：白底红圈黑字，与真车 HUD 交通标识一致。 */
-    private fun drawCompactSpeedLimit(c: Canvas, cx: Float, cy: Float, r: Float, limit: Int) {
+    /** 红圈限速牌：白底红圈黑字。 */
+    private fun drawCompactSpeedLimit(c: Canvas, cx: Float, cy: Float, r: Float, limit: Int, pal: HudPalette) {
         if (limit <= 0) return
-        fillPaint.color = COLOR_PRIMARY
+        fillPaint.color = parse(pal.primary)
         c.drawCircle(cx, cy, r, fillPaint)
-        strokePaint.color = COLOR_DANGER
+        strokePaint.color = parse(pal.danger)
         strokePaint.strokeWidth = 3.2f * (r / 15f)
         c.drawCircle(cx, cy, r - 1.5f * (r / 15f), strokePaint)
-        paint.color = Color.BLACK
+        paint.color = parse(pal.background)
         paint.textSize = 15f * (r / 15f)
         paint.textAlign = Paint.Align.CENTER
         c.drawText(limit.toString(), cx, cy + 5.5f * (r / 15f), paint)
@@ -179,26 +222,27 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 超大车速居中，超速转红。 */
-    private fun drawCompactSpeed(c: Canvas, cx: Float, baseline: Float, size: Float, overspeed: Boolean) {
+    private fun drawCompactSpeed(c: Canvas, cx: Float, baseline: Float, size: Float, overspeed: Boolean, pal: HudPalette) {
         if (frame.speedKmh <= 0) return
-        paint.color = if (overspeed) COLOR_DANGER else COLOR_PRIMARY
+        paint.color = if (overspeed) parse(pal.danger) else parse(pal.primary)
         paint.textSize = size
         paint.textAlign = Paint.Align.CENTER
         c.drawText(frame.speedKmh.toString(), cx, baseline, paint)
         paint.textAlign = Paint.Align.LEFT
     }
 
-    /**
-     * 右侧灯态/事件：真车 HUD 的「圆标 + 大倒计时数字」形态。
-     * 圆标内上红/中黄/下绿固定三灯位置，亮灯为实心大圆并带同色外圈，暗灯为细圈小点。
-     */
-    private fun drawCompactLightOrEvent(c: Canvas, s: Float) {
+    /** 右侧灯态/事件：多方向红绿灯（≥2 项）时改为方向胶囊排，否则为单圆标 + 大倒计时。 */
+    private fun drawCompactLightOrEvent(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+        if (frame.lightItems.size >= 2) {
+            drawMultiDirectionLights(c, s, pal)
+            return
+        }
         val alert = pinnedAlert ?: return
         val cx = 186f * s
         val cy = 66f * s
         val r = 15f * s
-        val tone = toneColor(alert.tone)
-        fillPaint.color = 0xFF101820.toInt()
+        val tone = toneColor(alert.tone, pal)
+        fillPaint.color = parse(pal.surface)
         c.drawCircle(cx, cy, r, fillPaint)
         strokePaint.color = tone
         strokePaint.strokeWidth = 2.6f * s
@@ -211,16 +255,16 @@ class HudCanvasView @JvmOverloads constructor(
                 else -> 2
             }
             val ys = floatArrayOf(cy - 8.5f * s, cy, cy + 8.5f * s)
-            val lampColors = intArrayOf(COLOR_DANGER, COLOR_CAMERA, COLOR_GUIDE)
+            val lampColors = intArrayOf(parse(pal.danger), parse(pal.camera), parse(pal.guide))
             for (i in 0..2) {
                 val on = i == lit
-                fillPaint.color = if (on) lampColors[i] else 0xFF3C4754.toInt()
+                fillPaint.color = if (on) lampColors[i] else parse(pal.muted)
                 c.drawCircle(cx, ys[i], if (on) 4.4f * s else 2.2f * s, fillPaint)
             }
         } else {
             fillPaint.color = tone
             c.drawCircle(cx, cy, r - 3.6f * s, fillPaint)
-            paint.color = if (alert.icon == ICON_WARN) Color.BLACK else COLOR_PRIMARY
+            paint.color = parse(pal.background)
             paint.textSize = 19f * s
             paint.textAlign = Paint.Align.CENTER
             c.drawText(if (alert.icon == ICON_WARN) "!" else "●", cx, cy + 7f * s, paint)
@@ -233,11 +277,116 @@ class HudCanvasView @JvmOverloads constructor(
         c.drawText(fit(alert.label, 4), 205f * s, 74f * s, paint)
     }
 
-    /**
-     * 贴地 AR 光毯：青绿半透明透视路面 + 车道虚线 + 白色大箭头 + 本车三角。
-     * 对应极氪 7X / 小鹏 G7 / 汽车之家实拍的路面引导，不叠加行程条等小字。
-     */
-    private fun drawGroundRibbon(c: Canvas, s: Float, navigating: Boolean) {
+    /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。 */
+    private fun drawMultiDirectionLights(c: Canvas, s: Float, pal: HudPalette) {
+        val count = frame.lightItems.size.coerceAtMost(4)
+        val startX = 162f * s
+        val cell = 19f * s
+        val cy = 66f * s
+        val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
+        for (i in 0 until count) {
+            val encoded = frame.lightItems[i]
+            val status = encoded / 1000
+            val sec = encoded % 1000
+            val dir = frame.lightDirs.getOrNull(i) ?: 0
+            val tone = when (status) {
+                1 -> parse(pal.danger)
+                3 -> parse(pal.camera)
+                else -> parse(pal.guide)
+            }
+            val cx = startX + i * cell
+            fillPaint.color = parse(pal.surface)
+            c.drawCircle(cx, cy - 3f * s, 7.5f * s, fillPaint)
+            strokePaint.color = tone
+            strokePaint.strokeWidth = 1.8f * s
+            c.drawCircle(cx, cy - 3f * s, 6.4f * s, strokePaint)
+            paint.color = tone
+            paint.textSize = 9f * s
+            paint.textAlign = Paint.Align.CENTER
+            c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy, paint)
+            if (sec > 0) {
+                paint.textSize = 11f * s
+                c.drawText(sec.toString(), cx, cy + 14f * s, paint)
+            }
+        }
+        paint.textAlign = Paint.Align.LEFT
+    }
+
+    /** 高速出口牌：远景绿色，临近（≤1000 m）转黄提醒。 */
+    private fun drawExitSign(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+        val near = frame.exitDistanceMeters in 1..1000
+        val color = if (near) parse(pal.camera) else parse(pal.guide)
+        val text = fit("出口 ${frame.exitName} ${frame.exitDirection}".trim(), 18)
+        fillPaint.color = parse(if (night) pal.surface else "#FFE4EDF5")
+        box.set(8f * s, 41f * s, (12 + text.length * 5.4f).coerceAtMost(118f) * s, 53f * s)
+        c.drawRoundRect(box, 3f * s, 3f * s, fillPaint)
+        strokePaint.color = color
+        strokePaint.strokeWidth = 1f * s
+        c.drawRoundRect(box, 3f * s, 3f * s, strokePaint)
+        paint.color = color
+        paint.textSize = 9f * s
+        paint.textAlign = Paint.Align.LEFT
+        c.drawText(text, 11f * s, 50f * s, paint)
+    }
+
+    /** 转弯进度条（高德 nextRoadProgressPrecent）：距离数字下方平滑推进。 */
+    private fun drawTurnProgress(c: Canvas, s: Float, pal: HudPalette) {
+        val x = 42f * s
+        val y = 42f * s
+        val w = 62f * s
+        fillPaint.color = parse(pal.muted)
+        c.drawRect(x, y, x + w, y + 2.4f * s, fillPaint)
+        fillPaint.color = parse(pal.guide)
+        c.drawRect(x, y, x + w * (frame.turnProgressPercent / 100f), y + 2.4f * s, fillPaint)
+    }
+
+    /** TMC 路况分段进度条：7 种状态色 + 本车三角标记。 */
+    private fun drawTmcBar(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+        val segs = frame.tmcSegments.take(64)
+        if (segs.isEmpty()) return
+        val tmcNode = nodeFor("TMC_BAR", night, frame.mode == NavMode.NAVIGATING)
+        val tmcRect = tmcNode?.let { ThemeNodeTree.worldRect(it.id, theme.nodes) }
+        val x0 = (tmcRect?.x ?: 8f) * s
+        val y0 = (tmcRect?.y ?: 86f) * s
+        val totalW = (tmcNode?.width ?: 224f) * s
+        val barH = (tmcNode?.height?.takeIf { it > 0.5f } ?: 3.4f) * s
+        val cell = totalW / segs.size
+        val colors = intArrayOf(
+            parse(pal.muted),
+            parse(if (night) "#FF2FB86F" else "#FF18A058"),
+            parse(pal.camera),
+            parse(pal.danger),
+            parse("#FFA8122B"),
+            parse(if (night) "#FF4CA8E8" else "#FF1C7ED6"),
+            parse(pal.guide),
+            parse(pal.secondary),
+        )
+        for (i in segs.indices) {
+            fillPaint.color = colors[segs[i].coerceIn(0, 7)]
+            c.drawRect(x0 + i * cell, y0, x0 + (i + 1) * cell - 0.6f * s, y0 + barH, fillPaint)
+        }
+        val markerX = x0 + totalW * (frame.tmcTraveledPercent / 100f)
+        fillPaint.color = parse(pal.primary)
+        head.reset()
+        head.moveTo(markerX, y0 - 2f * s)
+        head.lineTo(markerX - 3.2f * s, y0 - 6f * s)
+        head.lineTo(markerX + 3.2f * s, y0 - 6f * s)
+        head.close()
+        c.drawPath(head, fillPaint)
+    }
+
+    /** 灵动岛胶囊背景。 */
+    private fun drawPillBackdrop(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
+        fillPaint.color = parse(if (night) pal.surface else "#FFE4EDF5")
+        box.set(6f * s, 6f * s, 234f * s, 88f * s)
+        c.drawRoundRect(box, 12f * s, 12f * s, fillPaint)
+        strokePaint.color = parse(pal.guide)
+        strokePaint.strokeWidth = 1.2f * s
+        c.drawRoundRect(box, 12f * s, 12f * s, strokePaint)
+    }
+
+    /** 贴地 AR 光毯：青绿半透明透视路面 + 车道虚线 + 白色大箭头 / 本车三角。 */
+    private fun drawGroundRibbon(c: Canvas, s: Float, navigating: Boolean, pal: HudPalette) {
         val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
         val bend = when (glyph) {
             HudTurnGlyph.LEFT, HudTurnGlyph.SHARP_LEFT, HudTurnGlyph.SLIGHT_LEFT -> -10f * s
@@ -251,8 +400,7 @@ class HudCanvasView @JvmOverloads constructor(
         val botHalf = 44f * s
         val cx = 120f * s
 
-        // 半透明青绿路面色块
-        fillPaint.color = COLOR_RIBBON
+        fillPaint.color = parse(pal.ribbon)
         path.reset()
         path.moveTo(cx + bend - topHalf, topY)
         path.lineTo(cx + bend + topHalf, topY)
@@ -261,12 +409,11 @@ class HudCanvasView @JvmOverloads constructor(
         path.close()
         c.drawPath(path, fillPaint)
 
-        // 推荐车道更亮的一条透视带
         val advised = frame.laneAdvised.indexOf(true)
         if (advised >= 0) {
             val f0 = advised.toFloat() / lanes
             val f1 = (advised + 1).toFloat() / lanes
-            fillPaint.color = COLOR_RIBBON_ACTIVE
+            fillPaint.color = parse(pal.ribbonActive)
             path.reset()
             path.moveTo(cx + bend - topHalf + 2f * topHalf * f0, topY)
             path.lineTo(cx + bend - topHalf + 2f * topHalf * f1, topY)
@@ -276,8 +423,7 @@ class HudCanvasView @JvmOverloads constructor(
             c.drawPath(path, fillPaint)
         }
 
-        // 两侧青绿边线
-        strokePaint.color = COLOR_GUIDE
+        strokePaint.color = parse(pal.guide)
         strokePaint.strokeWidth = 1.8f * s
         path.reset()
         path.moveTo(cx + bend - topHalf, topY)
@@ -288,8 +434,7 @@ class HudCanvasView @JvmOverloads constructor(
         path.lineTo(cx + botHalf, botY)
         c.drawPath(path, strokePaint)
 
-        // 车道分隔白色虚线
-        dashPaint.color = COLOR_SECONDARY
+        dashPaint.color = parse(pal.secondary)
         dashPaint.strokeWidth = 1.2f * s
         dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * s, 3f * s), 0f)
         for (i in 1 until lanes) {
@@ -301,9 +446,8 @@ class HudCanvasView @JvmOverloads constructor(
         }
         dashPaint.pathEffect = null
 
-        // 贴地白色大箭头（导航时）/ 本车定位三角（巡航时）
+        fillPaint.color = parse(pal.primary)
         if (navigating) {
-            fillPaint.color = COLOR_PRIMARY
             head.reset()
             head.moveTo(cx + bend * 0.35f, 95f * s)
             head.lineTo(cx - 8f * s, 105f * s)
@@ -315,7 +459,6 @@ class HudCanvasView @JvmOverloads constructor(
             head.close()
             c.drawPath(head, fillPaint)
         } else {
-            fillPaint.color = COLOR_PRIMARY
             head.reset()
             head.moveTo(cx, 103f * s)
             head.lineTo(cx - 6f * s, 114f * s)
@@ -323,6 +466,55 @@ class HudCanvasView @JvmOverloads constructor(
             head.close()
             c.drawPath(head, fillPaint)
         }
+    }
+
+    // ---------- V2 主题包节点覆盖 ----------
+
+    private fun conditionMatches(condition: String, night: Boolean, navigating: Boolean): Boolean {
+        if (condition.isBlank() || condition == "default") return true
+        return condition.split('+').all { term ->
+            when (term.trim()) {
+                "day" -> !night
+                "night" -> night
+                "navigating" -> navigating
+                "cruise" -> !navigating
+                else -> true
+            }
+        }
+    }
+
+    private fun nodeVisible(node: ThemeNodeSpec): Boolean {
+        if (!node.visible) return false
+        val map = ThemeNodeTree.byId(theme.nodes)
+        var cur = node.parentId
+        var steps = 0
+        while (cur.isNotEmpty() && steps++ <= ThemeNodeSpec.MAX_DEPTH) {
+            val parent = map[cur] ?: return false
+            if (!parent.visible) return false
+            cur = parent.parentId
+        }
+        return true
+    }
+
+    private fun nodeFor(component: String, night: Boolean, navigating: Boolean): ThemeNodeSpec? =
+        theme.nodes.firstOrNull {
+            it.component == component && nodeVisible(it) && conditionMatches(it.condition, night, navigating)
+        }
+
+    private fun nodePos(
+        component: String, defaultX: Float, defaultY: Float, baselineRatio: Float = 0f,
+    ): Pair<Float, Float> {
+        val n = nodeFor(component, theme.isNight(frame.dayNight), frame.mode == NavMode.NAVIGATING)
+            ?: return defaultX to defaultY
+        val rect = ThemeNodeTree.worldRect(n.id, theme.nodes) ?: return defaultX to defaultY
+        val ax = (n.anchor % 3) * 0.5f
+        val ay = (n.anchor / 3) * 0.5f
+        return (rect.x + rect.width * ax) to (rect.y + rect.height * (ay + baselineRatio))
+    }
+
+    private fun nodeColor(component: String, night: Boolean, fallback: Int): Int {
+        val raw = nodeFor(component, night, frame.mode == NavMode.NAVIGATING)?.colorFor(night).orEmpty()
+        return if (raw.isEmpty()) fallback else parse(raw)
     }
 
     // ---------- 实心圆角折线导航箭头（主引导） ----------
@@ -476,11 +668,14 @@ class HudCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun toneColor(tone: Int): Int = when (tone) {
-        TONE_DANGER -> COLOR_DANGER
-        TONE_CAUTION -> COLOR_CAMERA
-        else -> COLOR_GUIDE
+    private fun toneColor(tone: Int, pal: HudPalette): Int = when (tone) {
+        TONE_DANGER -> parse(pal.danger)
+        TONE_CAUTION -> parse(pal.camera)
+        else -> parse(pal.guide)
     }
+
+    private fun parse(hex: String): Int = runCatching { Color.parseColor(hex) }
+        .getOrDefault(Color.WHITE)
 
     private fun formatDistance(meters: Int): String = when {
         meters <= 0 -> "--"
@@ -529,17 +724,5 @@ class HudCanvasView @JvmOverloads constructor(
         private const val ICON_CAMERA = 0
         private const val ICON_LIGHT = 1
         private const val ICON_WARN = 2
-
-        private const val COLOR_PRIMARY = 0xFFFFFFFF.toInt()
-        private const val COLOR_SECONDARY = 0xFFDCE6F2.toInt()
-        private const val COLOR_DANGER = 0xFFFF4D4F.toInt()
-        /** 推荐车道 / 光毯边线青绿（真车 AR 引导色）。 */
-        private const val COLOR_GUIDE = 0xFF4CE8A8.toInt()
-        /** 电子眼/黄灯警示黄 */
-        private const val COLOR_CAMERA = 0xFFFFB020.toInt()
-        /** 贴地光毯半透明青绿底 */
-        private const val COLOR_RIBBON = 0x444CE8A8.toInt()
-        /** 推荐车道更亮的青绿带 */
-        private const val COLOR_RIBBON_ACTIVE = 0x664CE8A8.toInt()
     }
 }

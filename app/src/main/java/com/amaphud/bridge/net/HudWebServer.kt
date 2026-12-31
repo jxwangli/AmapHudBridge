@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.wulingcluster.sdk.NavMode
 import java.io.BufferedWriter
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -16,9 +17,7 @@ import java.util.concurrent.LinkedBlockingQueue
 
 /**
  * 采集端内置 HTTP + SSE 服务：手机浏览器免装 App，访问 http://车机IP:8890/ 即可看实时 HUD，
- * 还可通过网页下发手动覆盖帧或修改采集端配置。
- * GET / 返回 assets 中的单文件网页；GET /stream 以 text/event-stream 推送 HudFrame JSON；
- * POST /api/frame 覆盖显示数据、POST /api/restore 恢复高德实时数据、POST /api/config 修改配置。
+ * 还可下发手动覆盖帧、修改采集配置、切换/编辑/V2 导入导出主题。
  * 纯 JDK 实现，仅局域网监听，路径白名单与请求体上限防滥用。
  */
 class HudWebServer(
@@ -28,6 +27,18 @@ class HudWebServer(
     private val stateProvider: () -> JSONObject = { JSONObject() },
     private val onOverride: (HudFrame?) -> Unit = {},
     private val onConfig: (JSONObject) -> Unit = {},
+    private val themeStateProvider: () -> JSONObject = { JSONObject() },
+    private val onThemeSettings: (JSONObject) -> Unit = {},
+    private val onThemeImport: (ByteArray) -> Unit = {},
+    private val themeExportProvider: (String?) -> ByteArray = { ByteArray(0) },
+    private val themeEditProvider: (String?) -> JSONObject = { JSONObject() },
+    private val onThemeEdit: (JSONObject, Boolean) -> String = { obj, _ -> obj.optString("id") },
+    private val onThemeDelete: (String) -> Boolean = { false },
+    /** ThemeStudio 草稿与应用隔离接口：草稿保存不改变线上主题，仅 apply 显式生效。 */
+    private val studioStateProvider: () -> JSONObject = { JSONObject() },
+    private val onStudioDraft: (JSONObject) -> Unit = {},
+    private val onStudioApply: (JSONObject) -> String = { "" },
+    private val onStudioReset: () -> Unit = {},
 ) {
     private val sseClients = CopyOnWriteArrayList<SseClient>()
     @Volatile private var running = false
@@ -73,12 +84,14 @@ class HudWebServer(
     private fun handle(socket: Socket) {
         try {
             val input = socket.getInputStream()
-            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+            val output = socket.getOutputStream()
             val requestLine = readLimitedLine(input) ?: return
             val parsed = parseRequestLine(requestLine) ?: run {
-                writeStatus(writer, 400, "Bad Request", "")
+                respondRaw(output, 400, "Bad Request", "text/plain; charset=utf-8", "Bad Request".toByteArray(StandardCharsets.UTF_8))
                 return
             }
+            val rawPath = requestLine.trim().split(' ').getOrNull(1).orEmpty()
+            val query = rawPath.substringAfter('?', "")
             val headers = HashMap<String, String>(8)
             var headerLines = 0
             while (headerLines < 64) {
@@ -91,13 +104,19 @@ class HudWebServer(
             val (method, path) = parsed
             if (!isAllowedPath(path, method)) {
                 val knownPath = path in READ_PATHS || path in WRITE_PATHS
-                writeStatus(writer, if (knownPath) 405 else 404, if (knownPath) "Method Not Allowed" else "Not Found", "")
+                respondRaw(
+                    output,
+                    if (knownPath) 405 else 404,
+                    if (knownPath) "Method Not Allowed" else "Not Found",
+                    "text/plain; charset=utf-8",
+                    ByteArray(0),
+                )
                 return
             }
             when {
-                method == "GET" && path in READ_PATHS -> handleGet(socket, writer, path)
-                method == "POST" && path in WRITE_PATHS -> handlePost(input, writer, path, headers)
-                else -> writeStatus(writer, 405, "Method Not Allowed", "")
+                method == "GET" && path in READ_PATHS -> handleGet(socket, output, path, query)
+                method == "POST" && path in WRITE_PATHS -> handlePost(input, output, path, headers)
+                else -> respondRaw(output, 405, "Method Not Allowed", "text/plain; charset=utf-8", ByteArray(0))
             }
         } catch (_: Exception) {
             Unit
@@ -106,22 +125,30 @@ class HudWebServer(
         }
     }
 
-    private fun handleGet(socket: Socket, writer: BufferedWriter, path: String) {
+    private fun handleGet(socket: Socket, output: OutputStream, path: String, query: String) {
         when (path) {
-            "/", "/index.html" -> {
-                val html = htmlProvider()
-                respond(writer, 200, "OK", "text/html; charset=utf-8", html, "no-store")
+            "/", "/index.html" -> respondText(output, 200, "OK", "text/html; charset=utf-8", htmlProvider())
+            "/health" -> respondJson(output, """{"ok":true,"port":${boundPort()},"clients":${sseClients.size}}""")
+            "/api/state" -> respondJson(output, stateProvider().toString())
+            "/api/theme" -> respondJson(output, themeStateProvider().toString())
+            "/api/theme/edit" -> {
+                val id = query.split('&').firstOrNull { it.startsWith("id=") }
+                    ?.removePrefix("id=")?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+                respondJson(output, themeEditProvider(id).toString())
             }
-            "/health" -> {
-                val body = """{"ok":true,"port":${boundPort()},"clients":${sseClients.size}}"""
-                respondJson(writer, body)
+            "/api/studio" -> respondJson(output, studioStateProvider().toString())
+            "/api/theme/export" -> {
+                val id = query.split('&').firstOrNull { it.startsWith("id=") }?.removePrefix("id=")
+                val bytes = runCatching { themeExportProvider(id) }.getOrDefault(ByteArray(0))
+                if (bytes.isEmpty()) respondJson(output, """{"ok":false,"error":"主题不存在"}""")
+                else respondRaw(output, 200, "OK", "application/zip", bytes, "attachment; filename=\"${safeFileName(id ?: "theme")}.wctheme.zip\"")
             }
-            "/api/state" -> respondJson(writer, stateProvider().toString())
             "/stream" -> {
                 if (sseClients.size >= MAX_SSE_CLIENTS) {
-                    writeStatus(writer, 503, "Service Unavailable", "")
+                    respondRaw(output, 503, "Service Unavailable", "text/plain; charset=utf-8", ByteArray(0))
                     return
                 }
+                val writer = BufferedWriter(OutputStreamWriter(output, StandardCharsets.UTF_8))
                 writer.write(
                     "HTTP/1.1 200 OK\r\n" +
                         "Content-Type: text/event-stream; charset=utf-8\r\n" +
@@ -139,15 +166,21 @@ class HudWebServer(
         }
     }
 
-    private fun handlePost(input: InputStream, writer: BufferedWriter, path: String, headers: Map<String, String>) {
+    private fun handlePost(input: InputStream, output: OutputStream, path: String, headers: Map<String, String>) {
         val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length <= 0 || length > MAX_BODY) {
-            writeStatus(writer, if (length > MAX_BODY) 413 else 400, if (length > MAX_BODY) "Payload Too Large" else "Bad Request", "")
+        val limit = if (path in IMPORT_PATHS) MAX_IMPORT_BODY else MAX_BODY
+        if (length <= 0 || length > limit) {
+            respondRaw(
+                output,
+                if (length > limit) 413 else 400,
+                if (length > limit) "Payload Too Large" else "Bad Request",
+                "text/plain; charset=utf-8", ByteArray(0),
+            )
             return
         }
         val bodyBytes = readExact(input, length)
         if (bodyBytes == null) {
-            writeStatus(writer, 400, "Bad Request", "")
+            respondRaw(output, 400, "Bad Request", "text/plain; charset=utf-8", ByteArray(0))
             return
         }
         val body = String(bodyBytes, StandardCharsets.UTF_8)
@@ -155,32 +188,113 @@ class HudWebServer(
             "/api/frame" -> {
                 val frame = normalizeFrameOverride(body)
                 if (frame == null) {
-                    respondJson(writer, """{"ok":false,"error":"帧数据无效"}""")
+                    respondJson(output, """{"ok":false,"error":"帧数据无效"}""")
                     return
                 }
                 onOverride(frame)
                 onStatus("手机网页已下发手动覆盖帧，全部显示端同步")
-                respondJson(writer, """{"ok":true,"override":true}""")
+                respondJson(output, """{"ok":true,"override":true}""")
             }
             "/api/restore" -> {
                 onOverride(null)
                 onStatus("手机网页已恢复高德实时数据")
-                respondJson(writer, """{"ok":true,"override":false}""")
+                respondJson(output, """{"ok":true,"override":false}""")
             }
             "/api/config" -> {
                 val obj = runCatching { JSONObject(body) }.getOrNull()
                 if (obj == null) {
-                    respondJson(writer, """{"ok":false,"error":"配置 JSON 无效"}""")
+                    respondJson(output, """{"ok":false,"error":"配置 JSON 无效"}""")
                     return
                 }
                 val applied = sanitizeConfig(obj)
                 if (applied.isEmpty()) {
-                    respondJson(writer, """{"ok":false,"error":"没有可更改的配置项"}""")
+                    respondJson(output, """{"ok":false,"error":"没有可更改的配置项"}""")
                     return
                 }
                 onConfig(obj)
                 onStatus("手机网页已修改配置：${applied.joinToString("、")}，服务重启生效")
-                respondJson(writer, """{"ok":true,"applied":${org.json.JSONArray(applied)}}""")
+                respondJson(output, """{"ok":true,"applied":${org.json.JSONArray(applied)}}""")
+            }
+            "/api/theme" -> {
+                val obj = sanitizeThemeSettings(body)
+                if (obj == null || obj.length() == 0) {
+                    respondJson(output, """{"ok":false,"error":"主题设置无效"}""")
+                    return
+                }
+                onThemeSettings(obj)
+                onStatus("手机网页已切换主题/显示设置，全部显示端同步")
+                respondJson(output, """{"ok":true,"applied":${org.json.JSONArray(obj.keys().asSequence().toList())}}""")
+            }
+            "/api/theme/import" -> {
+                runCatching { onThemeImport(bodyBytes) }.fold(
+                    onSuccess = {
+                        onStatus("已导入 V2 主题包并立即生效")
+                        respondJson(output, """{"ok":true,"bytes":${bodyBytes.size}}""")
+                    },
+                    onFailure = { respondJson(output, """{"ok":false,"error":"主题包无效：${it.message?.take(80)}"}""") },
+                )
+            }
+            "/api/theme/edit" -> {
+                if (bodyBytes.size > 48 * 1024) {
+                    respondRaw(output, 413, "Payload Too Large", "text/plain; charset=utf-8", ByteArray(0))
+                    return
+                }
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                if (obj == null || !obj.has("id")) {
+                    respondJson(output, """{"ok":false,"error":"主题编辑内容无效"}""")
+                    return
+                }
+                val asNew = obj.optBoolean("asNew", false)
+                obj.remove("asNew")
+                obj.remove("kind")
+                runCatching { onThemeEdit(obj, asNew) }.fold(
+                    onSuccess = {
+                        onStatus(if (asNew) "已另存自定义主题并生效" else "已保存主题编辑并生效")
+                        respondJson(output, """{"ok":true,"id":${JSONObject.quote(it)}}""")
+                    },
+                    onFailure = { respondJson(output, """{"ok":false,"error":"保存失败：${it.message?.take(80)}"}""") },
+                )
+            }
+            "/api/theme/delete" -> {
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                val id = obj?.optString("themeId", "")?.trim().orEmpty()
+                val deleted = if (id.isEmpty()) false else runCatching { onThemeDelete(id) }.getOrDefault(false)
+                if (deleted) {
+                    onStatus("已删除自定义主题：$id")
+                    respondJson(output, """{"ok":true}""")
+                } else {
+                    respondJson(output, """{"ok":false,"error":"主题不存在或不可删除"}""")
+                }
+            }
+            "/api/studio/draft" -> {
+                if (bodyBytes.size > MAX_STUDIO_BYTES) {
+                    respondRaw(output, 413, "Payload Too Large", "text/plain; charset=utf-8", ByteArray(0))
+                    return
+                }
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                if (obj == null || !obj.has("id")) {
+                    respondJson(output, """{"ok":false,"error":"草稿内容无效"}""")
+                    return
+                }
+                runCatching { onStudioDraft(obj) }.fold(
+                    onSuccess = { respondJson(output, """{"ok":true,"applied":false}""") },
+                    onFailure = { respondJson(output, """{"ok":false,"error":"${it.message?.take(80)}"}""") },
+                )
+            }
+            "/api/studio/apply" -> {
+                if (bodyBytes.size > MAX_STUDIO_BYTES) {
+                    respondRaw(output, 413, "Payload Too Large", "text/plain; charset=utf-8", ByteArray(0))
+                    return
+                }
+                val obj = runCatching { JSONObject(body) }.getOrNull() ?: JSONObject()
+                runCatching { onStudioApply(obj) }.fold(
+                    onSuccess = { respondJson(output, """{"ok":true,"id":${JSONObject.quote(it)},"applied":true}""") },
+                    onFailure = { respondJson(output, """{"ok":false,"error":"应用失败：${it.message?.take(80)}"}""") },
+                )
+            }
+            "/api/studio/reset" -> {
+                onStudioReset()
+                respondJson(output, """{"ok":true}""")
             }
         }
     }
@@ -233,9 +347,19 @@ class HudWebServer(
         private const val HEARTBEAT_MS = 1_000L
         private const val MAX_HEADER_LINE = 8 * 1024
         private const val MAX_BODY = 8 * 1024
+        private const val MAX_IMPORT_BODY = 2 * 1024 * 1024
+        private const val MAX_STUDIO_BYTES = 48 * 1024
 
-        private val READ_PATHS = setOf("/", "/index.html", "/stream", "/health", "/api/state")
-        private val WRITE_PATHS = setOf("/api/frame", "/api/restore", "/api/config")
+        private val READ_PATHS = setOf(
+            "/", "/index.html", "/stream", "/health", "/api/state",
+            "/api/theme", "/api/theme/edit", "/api/theme/export", "/api/studio",
+        )
+        private val WRITE_PATHS = setOf(
+            "/api/frame", "/api/restore", "/api/config",
+            "/api/theme", "/api/theme/import", "/api/theme/edit", "/api/theme/delete",
+            "/api/studio/draft", "/api/studio/apply", "/api/studio/reset",
+        )
+        private val IMPORT_PATHS = setOf("/api/theme/import", "/api/theme/edit")
 
         fun parseRequestLine(line: String): Pair<String, String>? {
             val parts = line.trim().split(' ')
@@ -254,7 +378,7 @@ class HudWebServer(
 
         /** 手机网页下发的帧字段白名单与范围钳制，避免非法值破坏车机 HUD。 */
         fun normalizeFrameOverride(json: String): HudFrame? {
-            if (json.isBlank() || json.length > MAX_BODY) return null
+            if (json.isBlank() || json.length > MAX_IMPORT_BODY) return null
             val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
             val decoded = NavSnapshotCodec.decode(json) ?: return null
             val mode = if (obj.has("mode")) decoded.mode else NavMode.NAVIGATING
@@ -283,11 +407,27 @@ class HudWebServer(
                 connectionState = "网页手动覆盖",
                 lastError = "",
                 ts = System.currentTimeMillis(),
+                themeSpec = decoded.themeSpec.take(6_000),
+                dayNight = decoded.dayNight,
+                tmcSegments = decoded.tmcSegments.take(64),
+                tmcTraveledPercent = decoded.tmcTraveledPercent,
+                lightDirs = decoded.lightDirs.take(8),
+                lightItems = decoded.lightItems.take(8),
+                exitName = decoded.exitName.take(32),
+                exitDirection = decoded.exitDirection.take(24),
+                exitDistanceMeters = decoded.exitDistanceMeters.coerceIn(0, 999_999),
+                lat = decoded.lat,
+                lon = decoded.lon,
+                bearingDeg = decoded.bearingDeg,
+                turnProgressPercent = decoded.turnProgressPercent,
             )
         }
 
         /** 采集端配置字段白名单；返回实际生效的中文名称列表。 */
-        private val CONFIG_KEYS = setOf("role", "port", "host", "amapPackage", "demo", "autoDiscover", "autoStart")
+        private val CONFIG_KEYS = setOf(
+            "role", "port", "host", "amapPackage", "amapNavPackage", "amapCruisePackage",
+            "demo", "autoDiscover", "autoStart",
+        )
 
         fun sanitizeConfig(obj: JSONObject): List<String> {
             val labels = ArrayList<String>()
@@ -307,12 +447,18 @@ class HudWebServer(
                 obj.put("host", obj.optString("host").trim().take(64))
                 labels.add("车机地址")
             }
-            if (obj.has("amapPackage")) {
-                val pkg = obj.optString("amapPackage").trim().take(128)
-                if (pkg.isEmpty() || pkg.matches(Regex("[A-Za-z0-9_.]+"))) {
-                    obj.put("amapPackage", pkg)
-                    labels.add("指定高德包名")
-                } else obj.remove("amapPackage")
+            val pkgRegex = Regex("[A-Za-z0-9_.]+")
+            for ((key, label) in listOf(
+                "amapPackage" to "指定高德包名",
+                "amapNavPackage" to "导航来源",
+                "amapCruisePackage" to "巡航来源",
+            )) {
+                if (!obj.has(key)) continue
+                val pkg = obj.optString(key).trim().take(128)
+                if (pkg.isEmpty() || pkg.matches(pkgRegex)) {
+                    obj.put(key, pkg)
+                    labels.add(label)
+                } else obj.remove(key)
             }
             for (key in listOf("demo", "autoDiscover", "autoStart")) {
                 if (obj.has(key)) {
@@ -330,6 +476,41 @@ class HudWebServer(
             }
             return labels
         }
+
+        /** /api/theme 设置白名单；非法值剔除，不重启采集服务。 */
+        private val THEME_KEYS = setOf(
+            "themeId", "name", "layout", "scale", "mirror", "rotation180", "brightness",
+            "compact", "showTmc", "showExit", "dayNight", "accentIndex",
+        )
+
+        fun sanitizeThemeSettings(json: String): JSONObject? {
+            if (json.isBlank() || json.length > MAX_BODY) return null
+            val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
+            for (key in obj.keys().asSequence().toList()) if (key !in THEME_KEYS) obj.remove(key)
+            if (obj.has("themeId")) obj.put("themeId", obj.optString("themeId").trim().take(128))
+            if (obj.has("name")) obj.put("name", obj.optString("name").take(48))
+            if (obj.has("layout") && obj.optString("layout").uppercase() !in setOf("BAND", "FULL", "MINIMAL", "PILL")) obj.remove("layout")
+            if (obj.has("dayNight") && obj.optString("dayNight").uppercase() !in setOf("AUTO", "DAY", "NIGHT")) obj.remove("dayNight")
+            if (obj.has("scale")) {
+                val s = obj.optDouble("scale", Double.NaN)
+                if (s.isFinite() && s in 0.5..2.0) obj.put("scale", s) else obj.remove("scale")
+            }
+            if (obj.has("brightness")) {
+                val b = obj.optInt("brightness", -1)
+                if (b in 20..100) obj.put("brightness", b) else obj.remove("brightness")
+            }
+            if (obj.has("accentIndex")) {
+                val a = obj.optInt("accentIndex", -1)
+                if (a in -1..12) obj.put("accentIndex", a) else obj.remove("accentIndex")
+            }
+            for (key in listOf("mirror", "rotation180", "compact", "showTmc", "showExit")) {
+                if (obj.has(key)) obj.put(key, obj.optBoolean(key))
+            }
+            return obj
+        }
+
+        private fun safeFileName(raw: String): String =
+            raw.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64).ifEmpty { "theme" }
 
         private fun readLimitedLine(input: InputStream): String? {
             val sb = StringBuilder()
@@ -354,30 +535,30 @@ class HudWebServer(
             return out
         }
 
-        private fun respondJson(writer: BufferedWriter, body: String) =
-            respond(writer, 200, "OK", "application/json; charset=utf-8", body, "no-store")
+        private fun respondJson(output: OutputStream, body: String) =
+            respondRaw(output, 200, "OK", "application/json; charset=utf-8", body.toByteArray(StandardCharsets.UTF_8))
 
-        private fun respond(
-            writer: BufferedWriter,
+        private fun respondText(output: OutputStream, code: Int, reason: String, contentType: String, body: String) =
+            respondRaw(output, code, reason, contentType, body.toByteArray(StandardCharsets.UTF_8))
+
+        private fun respondRaw(
+            output: OutputStream,
             code: Int,
             reason: String,
             contentType: String,
-            body: String,
-            cacheControl: String,
+            body: ByteArray,
+            contentDisposition: String = "",
         ) {
-            val bytes = body.toByteArray(StandardCharsets.UTF_8)
-            writer.write(
-                "HTTP/1.1 $code $reason\r\n" +
-                    "Content-Type: $contentType\r\n" +
-                    "Content-Length: ${bytes.size}\r\n" +
-                    "Cache-Control: $cacheControl\r\n" +
-                    "Connection: close\r\n\r\n$body"
-            )
-            writer.flush()
-        }
-
-        private fun writeStatus(writer: BufferedWriter, code: Int, reason: String, body: String) {
-            respond(writer, code, reason, "text/plain; charset=utf-8", body.ifEmpty { reason }, "no-store")
+            val header = StringBuilder()
+                .append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n")
+                .append("Content-Type: ").append(contentType).append("\r\n")
+                .append("Content-Length: ").append(body.size).append("\r\n")
+                .append("Cache-Control: no-store\r\n")
+            if (contentDisposition.isNotEmpty()) header.append("Content-Disposition: ").append(contentDisposition).append("\r\n")
+            header.append("Connection: close\r\n\r\n")
+            output.write(header.toString().toByteArray(StandardCharsets.UTF_8))
+            if (body.isNotEmpty()) output.write(body)
+            output.flush()
         }
     }
 }

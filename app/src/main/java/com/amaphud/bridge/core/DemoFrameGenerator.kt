@@ -2,8 +2,11 @@ package com.amaphud.bridge.core
 
 import org.wulingcluster.sdk.NavMode
 
-/** 无车联调用：生成巡航/城市导航/高速导航循环演示帧，不进入真实仪表通道。 */
+/** 无车联调用：生成巡航/城市导航/高速导航循环演示帧，覆盖主题与扩展导航信息，不进入真实仪表通道。 */
 object DemoFrameGenerator {
+
+    private const val DEMO_LAT = 22.8100
+    private const val DEMO_LON = 108.3800
 
     fun frame(elapsedMs: Long): HudFrame {
         val phase = (elapsedMs / 12_000L) % 3L
@@ -19,6 +22,14 @@ object DemoFrameGenerator {
                 speedKmh = 62,
                 connectionState = "DEMO",
                 ts = System.currentTimeMillis(),
+                dayNight = 1,
+                tmcSegments = listOf(1, 1, 2, 1, 1, 0),
+                tmcTraveledPercent = 45,
+                lightDirs = listOf(1, 2, 3),
+                lightItems = listOf(1000 + (18 - elapsedMs / 1000L % 18).toInt(), 2000, 3000 + 9),
+                lat = DEMO_LAT,
+                lon = DEMO_LON,
+                bearingDeg = 90f,
             )
             1L -> HudFrame(
                 mode = NavMode.NAVIGATING,
@@ -40,6 +51,15 @@ object DemoFrameGenerator {
                 speedKmh = 48,
                 connectionState = "DEMO",
                 ts = System.currentTimeMillis(),
+                dayNight = 1,
+                tmcSegments = listOf(0, 1, 1, 3, 3, 2, 1),
+                tmcTraveledPercent = 38,
+                lightDirs = listOf(1, 2, 3),
+                lightItems = listOf(1000 + (20 - elapsedMs / 1000L % 20).toInt(), 1000 + 6, 2000 + 15),
+                turnProgressPercent = (elapsedMs % 12_000L * 100 / 12_000L).toInt(),
+                lat = DEMO_LAT,
+                lon = DEMO_LON,
+                bearingDeg = 90f,
             )
             else -> HudFrame(
                 mode = NavMode.NAVIGATING,
@@ -57,6 +77,16 @@ object DemoFrameGenerator {
                 speedKmh = 108,
                 connectionState = "DEMO",
                 ts = System.currentTimeMillis(),
+                dayNight = 2,
+                tmcSegments = listOf(1, 1, 1, 2, 3, 4, 2, 1),
+                tmcTraveledPercent = 52,
+                exitName = "14B",
+                exitDirection = "G75 服务区",
+                exitDistanceMeters = (600 + 600 - elapsedMs % 600).toInt(),
+                turnProgressPercent = (elapsedMs % 12_000L * 100 / 12_000L).toInt(),
+                lat = DEMO_LAT,
+                lon = DEMO_LON,
+                bearingDeg = 90f,
             )
         }
     }

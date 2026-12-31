@@ -47,6 +47,7 @@ class NavLinkClient(
             onStatus("正在连接车机 $host:$port（第 $attempt/$MAX_RETRIES 次）", attempt, MAX_RETRIES)
             val s = try {
                 Socket().also {
+                    it.tcpNoDelay = true
                     it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
                     it.soTimeout = READ_TIMEOUT_MS
                 }
@@ -64,6 +65,8 @@ class NavLinkClient(
                     val line = reader.readLine() ?: break
                     if (line.length > NavSnapshotCodec.MAX_LINE_LENGTH) continue
                     val frame = NavSnapshotCodec.decode(line) ?: continue
+                    // 心跳只用于保活与断链检测，不上抛 UI，避免每秒空转重绘一次 HUD
+                    if (frame.type == HudFrame.TYPE_PING) continue
                     onFrame(frame)
                 }
             } catch (e: Exception) {
@@ -105,6 +108,7 @@ class NavLinkClient(
         const val MAX_RETRIES = 8
         private val BACKOFF_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 25_000L, 30_000L, 30_000L)
         private const val CONNECT_TIMEOUT_MS = 5_000
-        private const val READ_TIMEOUT_MS = 30_000
+        // 采集端每秒一次心跳，读超时取 8 秒：半开连接/车机卡死可在 8 秒内被发现并进入重连
+        private const val READ_TIMEOUT_MS = 8_000
     }
 }

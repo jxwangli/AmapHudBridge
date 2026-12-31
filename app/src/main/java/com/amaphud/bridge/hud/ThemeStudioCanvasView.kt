@@ -1,0 +1,200 @@
+package com.amaphud.bridge.hud
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import com.amaphud.bridge.core.HudFrame
+import com.amaphud.bridge.theme.ThemeNodeSpec
+import com.amaphud.bridge.theme.ThemeNodeTree
+import com.amaphud.bridge.theme.ThemeSpec
+import kotlin.math.abs
+import kotlin.math.min
+
+/**
+ * ThemeStudio 画布：上方为真实 HudCanvasView 渲染的草稿预览，下方叠加节点选框、角点缩放手柄
+ * 与点选命中测试。支持单指移动、角点缩放、缩放视口与平移，坐标与 240×120 设计空间一致。
+ */
+class ThemeStudioCanvasView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+) : FrameLayout(context, attrs) {
+
+    var onSelect: (String) -> Unit = {}
+    var onGestureStart: () -> Unit = {}
+    var onMove: (String, Float, Float) -> Unit = { _, _, _ -> }
+    var onResize: (String, Int, Float, Float) -> Unit = { _, _, _, _ -> }
+    var onGestureEnd: () -> Unit = {}
+
+    private val hud = HudCanvasView(context)
+    private val overlay = Overlay(context)
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f
+        color = Color.parseColor("#FF4CE8A8")
+    }
+    private val groupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+        color = Color.argb(150, 220, 230, 240)
+    }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FFFFFFFF")
+    }
+    private val handleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+        color = Color.parseColor("#FF4CE8A8")
+    }
+
+    private var spec = ThemeSpec()
+    private var selectedId: String = ""
+    private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
+    private var fit = 1f
+    private var canvasLeft = 0f
+    private var canvasTop = 0f
+    private var dragId = ""
+    private var dragCorner = -1
+    private var lastDesignX = 0f
+    private var lastDesignY = 0f
+
+    init {
+        addView(hud)
+        addView(overlay)
+    }
+
+    fun preview(spec: ThemeSpec, frame: HudFrame, selectedId: String) {
+        this.spec = spec
+        this.selectedId = selectedId
+        // 编辑态暂时关闭镜像与 180° 旋转，保证拖拽方向与画布坐标一致
+        hud.update(frame, null, spec.copy(mirror = false, rotation180 = false))
+        relayout()
+        overlay.invalidate()
+    }
+
+    fun setViewport(zoom: Float, panX: Float, panY: Float) {
+        this.zoom = zoom.coerceIn(0.5f, 3f)
+        this.panX = panX
+        this.panY = panY
+        relayout()
+        overlay.invalidate()
+    }
+
+    fun viewport(): Triple<Float, Float, Float> = Triple(zoom, panX, panY)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        relayout()
+    }
+
+    private fun relayout() {
+        if (width <= 0 || height <= 0) return
+        fit = min(width / 240f, height / 120f)
+        val s = fit * zoom * spec.scale
+        val cw = (240f * s).toInt().coerceAtLeast(1)
+        val ch = (120f * s).toInt().coerceAtLeast(1)
+        canvasLeft = (width - cw) / 2f + panX
+        canvasTop = (height - ch) / 2f + panY
+        val lp = FrameLayout.LayoutParams(cw, ch).apply {
+            leftMargin = canvasLeft.toInt()
+            topMargin = canvasTop.toInt()
+        }
+        hud.layoutParams = lp
+        overlay.layoutParams = lp
+    }
+
+    private fun toDesign(ev: MotionEvent): Pair<Float, Float> {
+        val s = fit * zoom * spec.scale
+        return ((ev.x - canvasLeft) / s) to ((ev.y - canvasTop) / s)
+    }
+
+    private fun hitHandle(dx: Float, dy: Float): Int {
+        val n = spec.nodes.firstOrNull { it.id == selectedId } ?: return -1
+        val r = ThemeNodeTree.worldRect(n.id, spec.nodes) ?: return -1
+        val tol = 10f / (fit * zoom * spec.scale).coerceAtLeast(0.01f) * 0.6f
+        val pts = listOf(r.x to r.y, r.x + r.width to r.y, r.x + r.width to r.y + r.height, r.x to r.y + r.height)
+        for ((i, p) in pts.withIndex()) {
+            if (abs(dx - p.first) <= tol && abs(dy - p.second) <= tol) return i
+        }
+        return -1
+    }
+
+    private fun hitNode(dx: Float, dy: Float): String {
+        val ordered = spec.nodes.sortedByDescending { it.zIndex }
+        for (n in ordered) {
+            if (!n.visible) continue
+            val r = ThemeNodeTree.worldRect(n.id, spec.nodes) ?: continue
+            if (r.contains(dx, dy)) return n.id
+        }
+        return ""
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_DOWN) {
+            val (dx, dy) = toDesign(ev)
+            val handle = hitHandle(dx, dy)
+            val id = if (handle >= 0) selectedId else hitNode(dx, dy)
+            if (id.isEmpty()) return false
+            dragId = id
+            dragCorner = handle
+            lastDesignX = dx
+            lastDesignY = dy
+            onGestureStart()
+            if (handle < 0 && id != selectedId) onSelect(id)
+            return true
+        }
+        if (dragId.isEmpty()) return false
+        val (dx, dy) = toDesign(ev)
+        val deltaX = dx - lastDesignX
+        val deltaY = dy - lastDesignY
+        lastDesignX = dx
+        lastDesignY = dy
+        when (ev.action) {
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(deltaX) > 0.01f || abs(deltaY) > 0.01f) {
+                    if (dragCorner >= 0) onResize(dragId, dragCorner, deltaX, deltaY)
+                    else onMove(dragId, deltaX, deltaY)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dragId = ""
+                dragCorner = -1
+                onGestureEnd()
+                return true
+            }
+        }
+        return false
+    }
+
+    private inner class Overlay(c: Context) : View(c) {
+        override fun onDraw(canvas: Canvas) {
+            val s = (width / 240f) * spec.scale
+            if (s <= 0f) return
+            for (n in spec.nodes) {
+                if (!n.visible) continue
+                val r = ThemeNodeTree.worldRect(n.id, spec.nodes) ?: continue
+                val paint = if (n.component == "GROUP") groupPaint else outlinePaint
+                canvas.drawRect(r.x * s, r.y * s, (r.x + r.width) * s, (r.y + r.height) * s, paint)
+            }
+            val sel = spec.nodes.firstOrNull { it.id == selectedId }
+            val rect = sel?.let { ThemeNodeTree.worldRect(it.id, spec.nodes) } ?: return
+            val l = rect.x * s
+            val t = rect.y * s
+            val r = (rect.x + rect.width) * s
+            val b = (rect.y + rect.height) * s
+            val hs = 5f
+            for ((hx, hy) in listOf(l to t, r to t, r to b, l to b)) {
+                canvas.drawRect(hx - hs, hy - hs, hx + hs, hy + hs, handlePaint)
+                canvas.drawRect(hx - hs, hy - hs, hx + hs, hy + hs, handleStroke)
+            }
+        }
+    }
+}

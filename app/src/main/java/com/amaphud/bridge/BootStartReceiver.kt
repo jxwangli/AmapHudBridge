@@ -25,12 +25,16 @@ class BootStartReceiver : BroadcastReceiver() {
             val host = prefs.getString(BridgeConfig.KEY_HOST, BridgeConfig.DEFAULT_HOST).orEmpty()
             val port = prefs.getString(BridgeConfig.KEY_PORT, BridgeConfig.DEFAULT_PORT.toString())
                 ?.toIntOrNull() ?: BridgeConfig.DEFAULT_PORT
-            val amapPackage = prefs.getString(BridgeConfig.KEY_AMAP_PACKAGE, "")
+            val navPackage = prefs.getString(BridgeConfig.KEY_AMAP_NAV_PACKAGE, "")
+                ?.trim()?.ifEmpty { null }
+                ?: prefs.getString(BridgeConfig.KEY_AMAP_PACKAGE, "")?.trim()?.ifEmpty { null }
+            val cruisePackage = prefs.getString(BridgeConfig.KEY_AMAP_CRUISE_PACKAGE, "")
                 ?.trim()?.ifEmpty { null }
             val serviceIntent = HudBridgeService.intent(
                 context, role, host, port,
                 demo = prefs.getBoolean(BridgeConfig.KEY_DEMO, false),
-                amapPackage = amapPackage,
+                amapPackage = navPackage,
+                cruisePackage = cruisePackage,
                 autoDiscover = prefs.getBoolean(
                     BridgeConfig.KEY_AUTO_DISCOVER, BridgeConfig.DEFAULT_AUTO_DISCOVER
                 ),

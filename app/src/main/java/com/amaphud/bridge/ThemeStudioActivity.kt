@@ -1,0 +1,494 @@
+package com.amaphud.bridge
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import com.amaphud.bridge.core.DemoFrameGenerator
+import com.amaphud.bridge.theme.BuiltinThemes
+import com.amaphud.bridge.theme.DayNightMode
+import com.amaphud.bridge.theme.HudLayout
+import com.amaphud.bridge.theme.HudPalette
+import com.amaphud.bridge.theme.ThemeManager
+import com.amaphud.bridge.theme.ThemeNodeSpec
+import com.amaphud.bridge.theme.ThemeNodeTree
+import com.amaphud.bridge.theme.ThemePackCodec
+import com.amaphud.bridge.theme.ThemeSpec
+import com.amaphud.bridge.theme.ThemeStudioState
+import com.amaphud.bridge.theme.nightVariant
+import com.amaphud.bridge.theme.toEditableJson
+import com.amaphud.bridge.theme.withBaselineNodes
+import java.io.File
+import kotlin.math.roundToInt
+
+/** 独立主题工作室（移植 wuling_cluster ThemeStudio 核心工作流）：草稿编辑、节点树、拖拽缩放、撤销重做、场景预览。 */
+class ThemeStudioActivity : Activity() {
+
+    private lateinit var manager: ThemeManager
+    private lateinit var state: ThemeStudioState
+    private lateinit var canvas: com.amaphud.bridge.hud.ThemeStudioCanvasView
+    private lateinit var treeList: LinearLayout
+    private lateinit var props: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var title: TextView
+    private lateinit var btnUndo: Button
+    private lateinit var btnRedo: Button
+    private lateinit var btnDayNight: Button
+    private lateinit var btnScenario: Button
+
+    private lateinit var nameEdit: EditText
+    private lateinit var compSpinner: Spinner
+    private lateinit var parentSpinner: Spinner
+    private lateinit var nodeFields: Map<String, EditText>
+    private lateinit var visibleCheck: CheckBox
+    private lateinit var lockedCheck: CheckBox
+    private lateinit var paletteSpinner: Spinner
+    private lateinit var paletteFields: Map<String, EditText>
+    private lateinit var layoutSpinner: Spinner
+    private lateinit var displayFields: Map<String, EditText>
+    private lateinit var displayChecks: Map<String, CheckBox>
+    private var updatingProps = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_theme_studio)
+        manager = ThemeManager(applicationContext)
+        val requestedId = intent.getStringExtra(EXTRA_THEME_ID)
+        val existingDraft = manager.loadDraft()
+        val source = requestedId?.let { manager.byId(it) } ?: manager.current()
+        val loaded = (existingDraft ?: source).withBaselineNodes()
+        state = ThemeStudioState(loaded)
+        if (loaded != manager.current() || (existingDraft == null && source != manager.current())) {
+            state.markApplied(manager.current(), baselineSeeded = existingDraft == null)
+        }
+        state.previewDayNight = loaded.dayNight
+        state.scenario = 0
+
+        title = findViewById(R.id.studioTitle)
+        status = findViewById(R.id.studioStatus)
+        btnUndo = findViewById(R.id.studioUndo)
+        btnRedo = findViewById(R.id.studioRedo)
+        btnDayNight = findViewById(R.id.studioDayNight)
+        btnScenario = findViewById(R.id.studioScenario)
+        treeList = findViewById(R.id.studioTree)
+        props = findViewById(R.id.studioProps)
+        canvas = findViewById(R.id.studioCanvas)
+
+        buildPropertyPanel()
+        wireCanvas()
+        wireActions()
+        renderAll()
+        say(if (manager.hasDraft()) "已恢复上次未应用的工作室草稿" else "草稿与线上主题隔离，仅点「应用」才改变投屏")
+    }
+
+    private fun field(label: String, value: String = ""): EditText = EditText(this).apply {
+        hint = label
+        setText(value)
+        textSize = 12f
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun section(text: String) {
+        props.addView(TextView(this).apply {
+            this.text = text
+            setTextColor(android.graphics.Color.parseColor("#FF4CE8A8"))
+            textSize = 12f
+            setPadding(0, 8, 0, 2)
+        })
+    }
+
+    private fun buildPropertyPanel() {
+        section("主题名称")
+        nameEdit = field("主题名称")
+        props.addView(nameEdit)
+
+        section("节点属性")
+        compSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, ThemeNodeSpec.COMPONENTS
+            )
+        }
+        props.addView(compSpinner)
+        val parents = mutableListOf("<根节点>")
+        parentSpinner = Spinner(this).apply { adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, parents) }
+        props.addView(parentSpinner)
+        nodeFields = linkedMapOf(
+            "X" to field("X"), "Y" to field("Y"), "宽" to field("宽度"), "高" to field("高度"),
+            "锚点" to field("锚点 0..8"), "层序" to field("Z 层序"), "字号" to field("字号 0=默认"),
+            "日色" to field("日间覆盖色"), "夜色" to field("夜间覆盖色"), "条件" to field("显示条件"),
+        )
+        for (et in nodeFields.values) props.addView(et)
+        visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f }
+        lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f }
+        props.addView(visibleCheck)
+        props.addView(lockedCheck)
+        props.addView(Button(this).apply {
+            text = "应用节点属性"
+            textSize = 11f
+            setOnClickListener { applyPropertyPanel() }
+        })
+
+        section("日夜配色")
+        paletteSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, listOf("日间配色", "夜间配色"))
+        }
+        props.addView(paletteSpinner)
+        paletteFields = HudPalette().toJson().keys().asSequence().associate { key ->
+            key to field(key, "")
+        }.toMap(LinkedHashMap())
+        for (et in paletteFields.values) props.addView(et)
+        props.addView(Button(this).apply {
+            text = "应用配色"
+            textSize = 11f
+            setOnClickListener { applyPalettePanel() }
+        })
+
+        section("画布与显示")
+        layoutSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, HudLayout.entries.map { it.name })
+        }
+        props.addView(layoutSpinner)
+        displayFields = linkedMapOf(
+            "scale" to field("缩放 0.5..2.0", "1.0"),
+            "brightness" to field("亮度 20..100", "100"),
+            "accentIndex" to field("强调色 -1..12", "-1"),
+        )
+        for (et in displayFields.values) props.addView(et)
+        displayChecks = linkedMapOf(
+            "mirror" to CheckBox(this).apply { text = "镜像"; textSize = 12f },
+            "rotation180" to CheckBox(this).apply { text = "旋转 180°"; textSize = 12f },
+            "compact" to CheckBox(this).apply { text = "精简画面"; textSize = 12f },
+            "showTmc" to CheckBox(this).apply { text = "显示 TMC 路况"; textSize = 12f },
+            "showExit" to CheckBox(this).apply { text = "显示高速出口"; textSize = 12f },
+        )
+        for (cb in displayChecks.values) props.addView(cb)
+        props.addView(Button(this).apply {
+            text = "应用显示设置"
+            textSize = 11f
+            setOnClickListener { applyDisplayPanel() }
+        })
+
+        paletteSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!updatingProps) loadPalettePanel()
+            }
+        }
+        // 组件/父节点下拉框不自动回写：Spinner 重建适配器后会异步回调旧的 0 号位，
+        // 自动回写会把子节点误改成根节点。改为点「应用节点属性」时统一提交。
+    }
+
+    private fun wireCanvas() {
+        canvas.onSelect = { id -> state.select(id); renderAll() }
+        canvas.onGestureStart = { state.beginGesture() }
+        canvas.onMove = { id, dx, dy ->
+            if (state.moveByWorldDelta(id, dx, dy)) renderPreview()
+        }
+        canvas.onResize = { id, corner, dx, dy ->
+            if (state.resizeByWorldDelta(id, corner, dx, dy)) renderPreview()
+        }
+        canvas.onGestureEnd = { state.commitGesture(); renderAll() }
+    }
+
+    private fun wireActions() {
+        findViewById<Button>(R.id.studioBack).setOnClickListener { finish() }
+        btnUndo.setOnClickListener { if (state.undo()) { renderAll(); say("已撤销") } }
+        btnRedo.setOnClickListener { if (state.redo()) { renderAll(); say("已重做") } }
+        findViewById<Button>(R.id.studioAddNode).setOnClickListener {
+            val parent = state.selectedId.takeIf { it.isNotEmpty() && state.draft.nodes.none { n -> n.id == it && n.locked } }.orEmpty()
+            val id = state.addNode("GUIDE_ARROW", parent)
+            if (id != null) { renderAll(); say("已添加子节点：$id") } else say("无法添加：节点数已达上限")
+        }
+        findViewById<Button>(R.id.studioAddGroup).setOnClickListener {
+            val parent = state.selectedId.takeIf { it.isNotEmpty() }.orEmpty()
+            val id = state.addNode("GROUP", parent)
+            if (id != null) { renderAll(); say("已添加分组：$id") } else say("无法添加分组")
+        }
+        findViewById<Button>(R.id.studioDup).setOnClickListener {
+            val id = state.duplicateSelected()
+            if (id != null) { renderAll(); say("已复制为：$id") } else say("无法复制（锁定或超出上限）")
+        }
+        findViewById<Button>(R.id.studioDel).setOnClickListener {
+            if (state.deleteSelected()) { renderAll(); say("已删除选中节点及其子节点") }
+            else say("无法删除：节点锁定或无选中")
+        }
+        findViewById<Button>(R.id.studioZoomOut).setOnClickListener { zoomBy(0.8f) }
+        findViewById<Button>(R.id.studioZoomIn).setOnClickListener { zoomBy(1.25f) }
+        findViewById<Button>(R.id.studioFit).setOnClickListener {
+            state.zoom = 1f; state.panX = 0f; state.panY = 0f
+            renderPreview()
+        }
+        btnDayNight.setOnClickListener {
+            val next = when (state.previewDayNight) {
+                DayNightMode.AUTO -> DayNightMode.DAY
+                DayNightMode.DAY -> DayNightMode.NIGHT
+                DayNightMode.NIGHT -> DayNightMode.AUTO
+            }
+            state.previewDayNight = next
+            btnDayNight.text = "预览：" + when (next) {
+                DayNightMode.AUTO -> "自动"
+                DayNightMode.DAY -> "日间"
+                DayNightMode.NIGHT -> "夜间"
+            }
+            renderPreview()
+        }
+        btnScenario.setOnClickListener {
+            state.scenario = (state.scenario + 1) % 3
+            btnScenario.text = "场景：" + listOf("巡航", "城市", "高速")[state.scenario]
+            renderPreview()
+        }
+        findViewById<Button>(R.id.studioSaveDraft).setOnClickListener {
+            manager.saveDraft(state.draft)
+            say("已保存草稿（线上主题未改变）")
+        }
+        findViewById<Button>(R.id.studioApply).setOnClickListener {
+            runCatching {
+                val applied = state.apply()
+                val saved = manager.saveCustom(applied.toEditableJson(), asNew = false)
+                state.markSaved(saved)
+                manager.clearDraft()
+                HudBridgeService.refreshTheme()
+                renderAll()
+                say("已应用主题：${saved.name}（${saved.id}）")
+            }.onFailure { say("应用失败：${it.message}") }
+        }
+        findViewById<Button>(R.id.studioSaveAs).setOnClickListener {
+            runCatching {
+                val saved = manager.saveCustom(state.draft.toEditableJson(), asNew = true)
+                state.markSaved(saved)
+                manager.clearDraft()
+                HudBridgeService.refreshTheme()
+                renderAll()
+                say("已另存并应用：${saved.name}（${saved.id}）")
+            }.onFailure { say("另存失败：${it.message}") }
+        }
+        findViewById<Button>(R.id.studioExport).setOnClickListener {
+            runCatching {
+                val bytes = ThemePackCodec.exportZip(state.draft)
+                val out = File(getExternalFilesDir(null), "${state.draft.id}.wctheme.zip")
+                out.writeBytes(bytes)
+                Toast.makeText(this, "已导出 V2 包：${out.name}", Toast.LENGTH_SHORT).show()
+                say("V2 主题包已导出到 ${out.absolutePath}")
+            }.onFailure { say("导出失败：${it.message}") }
+        }
+        findViewById<Button>(R.id.studioReset).setOnClickListener {
+            manager.clearDraft()
+            state.replaceSpec(manager.current())
+            renderAll()
+            say("草稿已丢弃，恢复为当前线上主题")
+        }
+    }
+
+    private fun zoomBy(factor: Float) {
+        state.zoom = (state.zoom * factor).coerceIn(0.5f, 3f)
+        renderPreview()
+    }
+
+    private fun say(text: String) {
+        status.text = text
+    }
+
+    private fun previewFrame() = DemoFrameGenerator
+        .frame(state.scenario * 12_000L + 1_000L)
+        .copy(
+            dayNight = when (state.previewDayNight) {
+                DayNightMode.DAY -> 1
+                DayNightMode.NIGHT -> 2
+                DayNightMode.AUTO -> 1
+            },
+            themeSpec = state.draft.compactJson(),
+        )
+
+    private fun renderPreview() {
+        canvas.setViewport(state.zoom, state.panX, state.panY)
+        canvas.preview(state.draft, previewFrame(), state.selectedId)
+        title.text = "${state.draft.name}${if (state.dirty) " · 草稿未应用" else " · 已同步"}"
+        btnUndo.isEnabled = state.canUndo
+        btnRedo.isEnabled = state.canRedo
+    }
+
+    private fun renderAll() {
+        renderTree()
+        renderPropertyPanel()
+        renderPreview()
+    }
+
+    private fun renderTree() {
+        treeList.removeAllViews()
+        val rows = ArrayList<Pair<ThemeNodeSpec, Int>>()
+        fun visit(parent: String, depth: Int) {
+            for (n in ThemeNodeTree.children(parent, state.draft.nodes)) {
+                rows.add(n to depth)
+                visit(n.id, depth + 1)
+            }
+        }
+        visit("", 0)
+        for (root in state.draft.nodes) {
+            if (root.parentId.isNotEmpty() && root.parentId !in state.draft.nodes.map { it.id }) {
+                rows.add(root to 0)
+                visit(root.id, 1)
+            }
+        }
+        for ((node, depth) in rows) {
+            val label = "  ".repeat(depth.coerceAtMost(8)) +
+                "${if (node.locked) "[锁]" else if (node.visible) "●" else "○"}${node.component} ${node.id.take(10)}"
+            val row = TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTextColor(
+                    android.graphics.Color.parseColor(
+                        if (node.id == state.selectedId) "#FF4CE8A8" else "#FFDCE6F2"
+                    )
+                )
+                setPadding(4, 6, 4, 6)
+                setOnClickListener { state.select(node.id); renderAll() }
+            }
+            treeList.addView(row)
+        }
+    }
+
+    private fun renderPropertyPanel() {
+        updatingProps = true
+        val node = state.selectedNode
+        nameEdit.setText(state.draft.name)
+        val comps = ThemeNodeSpec.COMPONENTS
+        compSpinner.setSelection(node?.let { comps.indexOf(it.component) }?.coerceAtLeast(0) ?: 0)
+        val parentIds = listOf("<根节点>") + state.draft.nodes
+            .filter { it.id != node?.id }
+            .map { it.id }
+            .let { ids -> (ids + listOfNotNull(node?.parentId?.takeIf { it.isNotEmpty() })).distinct() }
+        parentSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, parentIds)
+        val parentIdx = node?.let { parentIds.indexOf(it.parentId) }?.coerceAtLeast(0) ?: 0
+        parentSpinner.setSelection(parentIdx)
+        // 适配器替换后立即 setSelection 常在布局阶段被重置为 0，布局完成后再回显父节点
+        parentSpinner.post { parentSpinner.setSelection(parentIdx) }
+        nodeFields["X"]?.setText(node?.x?.roundToInt()?.toString().orEmpty())
+        nodeFields["Y"]?.setText(node?.y?.roundToInt()?.toString().orEmpty())
+        nodeFields["宽"]?.setText(node?.width?.roundToInt()?.toString().orEmpty())
+        nodeFields["高"]?.setText(node?.height?.roundToInt()?.toString().orEmpty())
+        nodeFields["锚点"]?.setText(node?.anchor?.toString().orEmpty())
+        nodeFields["层序"]?.setText(node?.zIndex?.toString().orEmpty())
+        nodeFields["字号"]?.setText(node?.textSize?.roundToInt()?.toString().orEmpty())
+        nodeFields["日色"]?.setText(node?.colorDay.orEmpty())
+        nodeFields["夜色"]?.setText(node?.colorNight.orEmpty())
+        nodeFields["条件"]?.setText(node?.condition.orEmpty())
+        visibleCheck.isChecked = node?.visible ?: true
+        lockedCheck.isChecked = node?.locked ?: false
+        loadPalettePanel()
+        layoutSpinner.setSelection(HudLayout.entries.indexOf(state.draft.layout).coerceAtLeast(0))
+        displayFields["scale"]?.setText(state.draft.scale.toString())
+        displayFields["brightness"]?.setText(state.draft.brightness.toString())
+        displayFields["accentIndex"]?.setText(state.draft.accentIndex.toString())
+        displayChecks["mirror"]?.isChecked = state.draft.mirror
+        displayChecks["rotation180"]?.isChecked = state.draft.rotation180
+        displayChecks["compact"]?.isChecked = state.draft.compact
+        displayChecks["showTmc"]?.isChecked = state.draft.showTmc
+        displayChecks["showExit"]?.isChecked = state.draft.showExit
+        updatingProps = false
+    }
+
+    private fun loadPalettePanel() {
+        val pal = if (paletteSpinner.selectedItemPosition == 1) {
+            state.draft.nightPalette ?: state.draft.palette.nightVariant()
+        } else state.draft.palette
+        val json = pal.toJson()
+        for ((key, et) in paletteFields) et.setText(json.optString(key))
+    }
+
+    private fun applyPropertyPanel() {
+        if (updatingProps) return
+        val id = state.selectedId
+        if (id.isEmpty()) return
+        val current = state.selectedNode ?: return
+        val comp = ThemeNodeSpec.COMPONENTS[compSpinner.selectedItemPosition.coerceIn(0, ThemeNodeSpec.COMPONENTS.lastIndex)]
+        val parentId = if (parentSpinner.selectedItemPosition == 0) "" else parentSpinner.selectedItem.toString()
+        val newName = nameEdit.text.toString().trim().take(48).ifEmpty { state.draft.name }
+        val updated = current.copy(
+            component = comp,
+            parentId = parentId,
+            x = num("X", current.x, -40f, 280f),
+            y = num("Y", current.y, -40f, 160f),
+            width = num("宽", current.width, 4f, 240f),
+            height = num("高", current.height, 4f, 120f),
+            anchor = num("锚点", current.anchor.toFloat(), 0f, 8f).toInt(),
+            zIndex = num("层序", current.zIndex.toFloat(), -10f, 10f).toInt(),
+            textSize = num("字号", current.textSize, 0f, 60f),
+            colorDay = nodeFields["日色"]?.text?.toString()?.trim().orEmpty(),
+            colorNight = nodeFields["夜色"]?.text?.toString()?.trim().orEmpty(),
+            condition = nodeFields["条件"]?.text?.toString()?.trim().orEmpty(),
+            visible = visibleCheck.isChecked,
+            locked = lockedCheck.isChecked,
+        )
+        // Spinner 初始化/回填会异步回调一次，值未变化时静默返回，不误报校验失败
+        if (updated == current && newName == state.draft.name) return
+        val ok = state.mutate { spec ->
+            spec.copy(name = newName, nodes = spec.nodes.map { if (it.id == id) updated else it })
+        }
+        if (ok) { renderAll(); say("节点属性已应用") }
+        else say("节点属性无效（可能形成父子循环或层级超限）")
+    }
+
+    private fun applyPalettePanel() {
+        if (updatingProps) return
+        val current = if (paletteSpinner.selectedItemPosition == 1) {
+            state.draft.nightPalette ?: state.draft.palette.nightVariant()
+        } else state.draft.palette
+        val json = current.toJson()
+        for ((key, et) in paletteFields) json.put(key, et.text.toString().trim().ifEmpty { json.optString(key) })
+        val next = HudPalette.fromJson(json, current)
+        val changed = if (paletteSpinner.selectedItemPosition == 1) state.draft.copy(nightPalette = next)
+        else state.draft.copy(palette = next)
+        state.replaceSpec(changed, keepHistory = true)
+        renderPreview()
+        say("配色已更新到草稿")
+    }
+
+    private fun applyDisplayPanel() {
+        if (updatingProps) return
+        val next = state.draft.copy(
+            layout = HudLayout.entries[layoutSpinner.selectedItemPosition.coerceIn(0, HudLayout.entries.lastIndex)],
+            scale = numField("scale", state.draft.scale, 0.5f, 2f),
+            brightness = numField("brightness", state.draft.brightness.toFloat(), 20f, 100f).toInt(),
+            accentIndex = numField("accentIndex", state.draft.accentIndex.toFloat(), -1f, BuiltinThemes.ACCENTS.lastIndex.toFloat()).toInt(),
+            mirror = displayChecks["mirror"]?.isChecked ?: false,
+            rotation180 = displayChecks["rotation180"]?.isChecked ?: false,
+            compact = displayChecks["compact"]?.isChecked ?: false,
+            showTmc = displayChecks["showTmc"]?.isChecked ?: true,
+            showExit = displayChecks["showExit"]?.isChecked ?: true,
+            name = nameEdit.text.toString().trim().take(48).ifEmpty { state.draft.name },
+        )
+        state.replaceSpec(next, keepHistory = true)
+        renderPreview()
+        say("显示设置已更新到草稿")
+    }
+
+    private fun num(key: String, fallback: Float, min: Float, max: Float): Float =
+        nodeFields[key]?.text?.toString()?.toFloatOrNull()?.coerceIn(min, max) ?: fallback
+
+    private fun numField(key: String, fallback: Float, min: Float, max: Float): Float =
+        displayFields[key]?.text?.toString()?.toFloatOrNull()?.coerceIn(min, max) ?: fallback
+
+    override fun onPause() {
+        super.onPause()
+        // 草稿自动保存，未点「应用」绝不影响线上主题
+        if (state.dirty) runCatching { manager.saveDraft(state.draft) }
+    }
+
+    companion object {
+        const val EXTRA_THEME_ID = "theme_id"
+
+        fun intent(context: android.content.Context, themeId: String? = null): Intent =
+            Intent(context, ThemeStudioActivity::class.java).putExtra(EXTRA_THEME_ID, themeId)
+    }
+}
