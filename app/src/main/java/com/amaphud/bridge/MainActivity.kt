@@ -120,6 +120,7 @@ class MainActivity : Activity() {
 
         loadConfig()
         setupThemeUi()
+        adaptWizardForTinyScreen()
         hudView.update(currentFrame, statusLine(), themeManager.current())
         hudView.setOnClickListener { if (running) toggleConfig() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { configPanel.visibility = View.VISIBLE }
@@ -279,6 +280,31 @@ class MainActivity : Activity() {
             return
         }
         startBridge(fromAuto = true)
+    }
+
+    /** 车萝卜等 240×120 级小屏：隐藏描述与说明、压缩卡片，保证三个角色一屏内可点。 */
+    private fun adaptWizardForTinyScreen() {
+        if ((resources.configuration.smallestScreenWidthDp) >= 400) return
+        findViewById<TextView>(R.id.wizardTitle).textSize = 14f
+        findViewById<View>(R.id.wizardDesc).visibility = View.GONE
+        for (id in listOf(R.id.cardCollectorDesc, R.id.cardDisplayDesc, R.id.cardAllDesc)) {
+            findViewById<View>(id).visibility = View.GONE
+        }
+        for (id in listOf(R.id.cardCollector, R.id.cardDisplay, R.id.cardAll)) {
+            val card = findViewById<View>(id)
+            card.setPadding(10, 4, 10, 4)
+            (card.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+                it.topMargin = 4
+                card.layoutParams = it
+            }
+            card.findViewById<TextView>(cardTitleOf(id)).textSize = 15f
+        }
+    }
+
+    private fun cardTitleOf(cardId: Int): Int = when (cardId) {
+        R.id.cardCollector -> R.id.cardCollectorTitle
+        R.id.cardDisplay -> R.id.cardDisplayTitle
+        else -> R.id.cardAllTitle
     }
 
     private fun chooseRole(role: String) {

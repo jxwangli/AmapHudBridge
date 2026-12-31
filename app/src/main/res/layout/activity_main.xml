@@ -402,6 +402,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:id="@+id/wizardTitle"
                 android:text="@string/wizard_title"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
@@ -411,6 +412,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:id="@+id/wizardDesc"
                 android:text="@string/wizard_desc"
                 android:textColor="#9AA8B8"
                 android:textSize="13sp" />
@@ -429,7 +431,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/wizard_card_collector_title"
+                    android:id="@+id/cardCollectorTitle"
+                android:text="@string/wizard_card_collector_title"
                     android:textColor="#4CE8A8"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -438,7 +441,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:text="@string/wizard_card_collector_desc"
+                    android:id="@+id/cardCollectorDesc"
+                android:text="@string/wizard_card_collector_desc"
                     android:textColor="#C7D3E0"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -457,7 +461,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/wizard_card_display_title"
+                    android:id="@+id/cardDisplayTitle"
+                android:text="@string/wizard_card_display_title"
                     android:textColor="#4CA8E8"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -466,7 +471,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:text="@string/wizard_card_display_desc"
+                    android:id="@+id/cardDisplayDesc"
+                android:text="@string/wizard_card_display_desc"
                     android:textColor="#C7D3E0"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -485,7 +491,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/wizard_card_all_title"
+                    android:id="@+id/cardAllTitle"
+                android:text="@string/wizard_card_all_title"
                     android:textColor="#FFB020"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -494,7 +501,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:text="@string/wizard_card_all_desc"
+                    android:id="@+id/cardAllDesc"
+                android:text="@string/wizard_card_all_desc"
                     android:textColor="#C7D3E0"
                     android:textSize="13sp" />
             </LinearLayout>
