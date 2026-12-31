@@ -20,6 +20,7 @@ import com.amaphud.bridge.core.BridgeBus
 import com.amaphud.bridge.core.BridgeConfig
 import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.hud.HudCanvasView
+import com.amaphud.bridge.net.HudWebServer
 import com.amaphud.bridge.net.NavLinkServer
 import com.amaphud.bridge.theme.BuiltinThemes
 import com.amaphud.bridge.theme.DayNightMode
@@ -31,6 +32,7 @@ import com.amaphud.bridge.theme.ThemeSpec
 class MainActivity : Activity() {
 
     private lateinit var hudView: HudCanvasView
+    private lateinit var webAddrText: TextView
     private lateinit var configPanel: View
     private lateinit var statusText: TextView
     private lateinit var roleGroup: RadioGroup
@@ -83,6 +85,8 @@ class MainActivity : Activity() {
         themeManager = ThemeManager(this)
 
         hudView = findViewById(R.id.hudView)
+        webAddrText = findViewById(R.id.webAddrText)
+        webAddrText.setOnClickListener { copyWebAddr() }
         configPanel = findViewById(R.id.configPanel)
         statusText = findViewById(R.id.statusText)
         roleGroup = findViewById(R.id.roleGroup)
@@ -287,12 +291,43 @@ class MainActivity : Activity() {
             (if (other != null) "已填入 ${other.packageName}" else "留空（跟随导航来源）"))
     }
 
+    /** 常驻显示手机网页控制地址；点击复制，解决"用户不知道车机 IP"的连接断点。 */
+    private fun refreshWebAddr() {
+        val ip = localIpv4()
+        val url = if (ip != null) "http://$ip:${HudWebServer.DEFAULT_PORT}/" else null
+        webAddrText.text = when {
+            url != null -> "📱 手机浏览器打开 $url 即可控制 HUD（点击复制）"
+            running -> "未接入局域网，手机控制暂不可用"
+            else -> "启动服务后，手机浏览器可远程控制 HUD"
+        }
+    }
+
+    private fun copyWebAddr() {
+        val ip = localIpv4() ?: run {
+            appendLog("未获取到局域网 IP，请先连接同一 Wi-Fi")
+            return
+        }
+        val url = "http://$ip:${HudWebServer.DEFAULT_PORT}/"
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("hud_web", url))
+        Toast.makeText(this, "已复制 $url", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun localIpv4(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().asSequence()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.asSequence() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .firstOrNull { !it.isLoopbackAddress }?.hostAddress
+    }.getOrNull()
+
     override fun onResume() {
         super.onResume()
         BridgeBus.subscribe(listener)
         // 从主题工作室/设置返回时重读持久化主题并立即重绘，避免界面停留在旧主题直到下一帧
         themeManager.reload()
         setupThemeUi()
+        refreshWebAddr()
         val themeOverride = if (currentFrame.themeSpec.isNotEmpty()) null else themeManager.current()
         hudView.update(currentFrame, statusLine(), themeOverride)
     }
@@ -360,6 +395,7 @@ class MainActivity : Activity() {
         configPanel.visibility = View.GONE
         btnStop.isEnabled = true
         btnRetry.isEnabled = true
+        refreshWebAddr()
     }
 
     private fun stopBridge() {
@@ -372,6 +408,7 @@ class MainActivity : Activity() {
         configPanel.visibility = View.VISIBLE
         btnStop.isEnabled = false
         btnRetry.isEnabled = false
+        refreshWebAddr()
     }
 
     private fun appendLog(msg: String) {

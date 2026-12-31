@@ -5,19 +5,22 @@
 <style>
 html,body{margin:0;height:100%;background:#000;color:#DCE6F2;font:12px/1.5 system-ui,"Microsoft YaHei",sans-serif;overflow:hidden}
 #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:30px;box-sizing:border-box}
-#bar{position:fixed;top:0;left:0;right:0;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.82);color:#9aa8b8;font-size:11px;z-index:3}
+#bar{position:fixed;top:0;left:0;right:0;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.82);color:#9aa8b8;font-size:11px;z-index:3;transition:background .3s}
+body.override #bar{background:rgba(66,48,4,.94)}
 #bar b{color:#4CE8A8;font-weight:600}#bar b.off{color:#FF4D4F}
 #bar button{background:#1b2733;border:1px solid #385266;color:#DCE6F2;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer}
 #src{color:#FFB020;margin-left:8px;font-weight:600}
-#stage{width:100vw;max-width:min(100vw, calc((100vh - 30px) * 2));aspect-ratio:2/1;background:#000}
+#stage{width:100vw;max-width:min(100vw, calc((100vh - 30px) * 2));aspect-ratio:2/1;background:#000;position:relative}
+#ovrTag{position:absolute;bottom:10px;left:10px;display:none;background:rgba(0,0,0,.62);color:#FFB020;font-size:12px;font-weight:700;padding:4px 10px;border-radius:5px;border:1px solid rgba(255,176,32,.55);letter-spacing:1px;z-index:2}
 body.ctrl-open #stage{max-width:calc(100vw - min(360px,94vw))}
 canvas{width:100%;height:100%;display:block}
 #ctrl{position:fixed;top:32px;right:0;bottom:0;width:min(360px,94vw);background:#0B111A;border-left:1px solid #223140;overflow-y:auto;padding:10px 12px;z-index:4;display:none;box-sizing:border-box}
 #ctrl.open{display:block}
 .tabs{display:flex;gap:4px;background:#0D141C;border:1px solid #223140;border-radius:9px;padding:4px;position:sticky;top:-10px;margin:-10px -12px 0;padding:4px;z-index:2}
-.tab{flex:1;background:none;border:none;color:#8FA0B3;padding:8px 0;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600}
+.tab{flex:1;background:none;border:none;color:#8FA0B3;padding:8px 0;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600;transition:background .15s,color .15s}
 .tab.on{background:#1C344D;color:#fff}
-.panel{display:none}.panel.on{display:block}
+.panel{display:none}.panel.on{display:block;animation:fadeIn .18s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 #msg{font-size:11px;color:#4CE8A8;min-height:18px;margin:8px 0 0}
 .card{background:#101823;border:1px solid #223140;border-radius:10px;padding:10px 12px;margin:10px 0}
 .ct{font-size:12px;font-weight:600;color:#4CE8A8;margin-bottom:8px;letter-spacing:.5px}
@@ -31,7 +34,8 @@ input[type=range]{width:100%;padding:0;background:none;border:none;accent-color:
 input[type=file]{display:none}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-button{border-radius:6px;padding:7px 8px;font-size:11px;cursor:pointer;font-weight:600}
+button{border-radius:6px;padding:7px 8px;font-size:11px;cursor:pointer;font-weight:600;transition:filter .12s}
+button:active{filter:brightness(1.3)}
 button:disabled{opacity:.4;cursor:default}
 button.act{background:#12291F;border:1px solid #2E6E52;color:#4CE8A8}
 button.warn{background:#331C1F;border:1px solid #7A3038;color:#FF8A8A}
@@ -43,10 +47,15 @@ button.pri{background:#12243B;border:1px solid #2E5C86;color:#7CBCE8}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips label{display:flex;align-items:center;gap:4px;min-width:0;background:#0D141C;border:1px solid #223140;border-radius:6px;padding:4px 8px;color:#C7D3E0}
 .dual{display:flex;gap:6px}.dual>div{flex:1}
+@media (orientation:portrait){
+ #stage{max-width:100vw!important}
+ body.ctrl-open #stage{max-width:100vw!important}
+ #ctrl{width:100vw}
+}
 </style></head><body>
 <div id="bar"><span>高德导航 HUD · <b id="conn">连接中…</b><span id="src">高德实时</span></span>
 <span><span id="addr" style="margin-right:8px"></span><button id="btnCfg">⚙ 控制</button></span></div>
-<div id="stage"><canvas id="hud" width="720" height="360"></canvas></div>
+<div id="stage"><canvas id="hud" width="720" height="360"></canvas><div id="ovrTag">网页手动覆盖 · 不跟随高德</div></div>
 <div id="ctrl">
 <div class="tabs">
 <button class="tab on" data-tab="pDisp">显示</button>
@@ -78,10 +87,7 @@ button.pri{background:#12243B;border:1px solid #2E5C86;color:#7CBCE8}
 </div>
 </div>
 <div class="card">
-<div class="ct">应用</div>
-<div class="grid">
-<button class="act" id="btnApplyTheme">应用以上设置</button>
-</div>
+<div class="ct">即时生效<span class="sub">任何调整自动同步到全部显示端</span></div>
 </div>
 <div class="card">
 <div class="ct">主题包文件<span class="sub">V2 格式 · 与 ThemeStudio 兼容</span></div>
@@ -280,7 +286,8 @@ function draw(f){
  if((t.bri||100)<100){c.setTransform(3,0,0,3,0,0);c.fillStyle='rgba(0,0,0,'+(1-(t.bri||100)/100)+')';c.fillRect(0,0,240,120);}
 }
 function drawInner(c,f,t,P,night){
- if(!f||f.type==='status'||f.mode==='STANDBY'){c.fillStyle=P.secondary;c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='center';c.fillText('等待高德导航数据',120,62);return;}
+ if(!f||f.type==='status'||f.mode==='STANDBY'){c.fillStyle=P.secondary;c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='center';c.fillText('等待高德导航数据',120,60);
+  c.fillStyle=P.muted;c.font='11px "Noto Sans CJK SC",sans-serif';c.fillText('打开车机高德导航后自动投屏',120,80);c.textAlign='left';return;}
  const nav=f.mode==='NAVIGATING',g=glyph(f.turnIcon,f.roundAboutNum);
  const icons=(f.laneIcons||[]).slice(0,5),adv=(f.laneAdvised||[]).indexOf(true),lanes=icons.length;
  const minimal=(t.lay==='MINIMAL'),pill=(t.lay==='PILL');
@@ -329,7 +336,11 @@ function alertOf(f){if(!f)return null;const ls=f.lightStatus||0,cd=f.lightCountd
  return null;}
 function pinAlert(f){const a=alertOf(f),now=Date.now();
  if(a){pinnedAlert=a;pinnedUntil=now+1200;}else if(pinnedAlert&&now>=pinnedUntil)pinnedAlert=null;}
-function setSource(f){const man=f&&f.connectionState==='网页手动覆盖';$('src').textContent=man?' · 网页手动覆盖':' · 高德实时';$('src').style.color=man?'#FFB020':'#4CE8A8';}
+let overrideNow=false;
+function setSource(f){const man=f&&f.connectionState==='网页手动覆盖';overrideNow=!!man;
+ document.body.classList.toggle('override',overrideNow);
+ $('ovrTag').style.display=overrideNow?'block':'none';
+ $('src').textContent=man?' · 网页手动覆盖':' · 高德实时';$('src').style.color=man?'#FFB020':'#4CE8A8';}
 function connect(){
  if(es)es.close();
  es=new EventSource('/stream');
@@ -338,7 +349,9 @@ let lastFrameData=null;
  es.onmessage=e=>{if(e.data===lastFrameData)return;lastFrameData=e.data;try{frame=JSON.parse(e.data);theme=parseSpec(frame.themeSpec)||theme;pinAlert(frame);previewDraft();setSource(frame);}catch(_){}};
  es.onerror=()=>{$('conn').textContent='连接中断，自动重连中…';$('conn').className='off';};
 }
-async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();$('msg').textContent=d.ok?'操作成功，已同步':'操作失败：'+(d.error||r.status);if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&path==='/api/config')waitHealth().then(loadState);else if(d.ok&&path==='/api/theme')setTimeout(loadState,300);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
+async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();
+ $('msg').textContent=d.ok?(path==='/api/config'?'已保存，服务重启中，稍候自动刷新':path==='/api/frame'?'已下发覆盖':path==='/api/restore'?'已恢复高德实时':'操作成功，已同步'):'操作失败：'+(d.error||r.status);
+ if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&path==='/api/config')waitHealth().then(loadState);else if(d.ok&&path==='/api/theme')setTimeout(loadState,300);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
 async function waitHealth(n){for(let i=0;i<n;i++){try{const r=await fetch('/health');if(r.ok)return true;}catch(_){}await new Promise(r=>setTimeout(r,250));}return false;}
 async function loadState(){try{
  const r=await fetch('/api/theme');const s=await r.json();themeState=s;theme=parseTheme(s.theme)||theme;
@@ -370,13 +383,19 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===b.dataset.tab));
  if(b.dataset.tab==='pTheme'&&!studioLoaded){studioLoaded=true;loadStudio();}
 });
-$('tScale').oninput=()=>$('tScaleVal').textContent=($('tScale').value/100).toFixed(2)+'×';
+$('tScale').oninput=()=>{$('tScaleVal').textContent=($('tScale').value/100).toFixed(2)+'×';};
 $('tBri').oninput=()=>$('tBriVal').textContent=$('tBri').value+'%';
-$('btnApplyTheme').onclick=()=>post('/api/theme',{
+// 显示调节：所见即所得——任何控件变化 350ms 防抖后自动下发
+function displayPayload(){return {
  themeId:$('tId').value,layout:$('tLay').value,dayNight:$('tDn').value,accentIndex:$('tAcc').selectedIndex-1,
  scale:$('tScale').value/100,brightness:+$('tBri').value,mirror:$('tMirror').checked,rotation180:$('tRot').checked,
- showTmc:$('tTmc').checked,showExit:$('tExit').checked
-});
+ showTmc:$('tTmc').checked,showExit:$('tExit').checked};}
+function applyDisplay(){post('/api/theme',displayPayload());}
+let applyTimer=null;
+function scheduleApply(){clearTimeout(applyTimer);applyTimer=setTimeout(applyDisplay,350);}
+for(const id of ['tId','tLay','tAcc','tDn','tMirror','tRot','tTmc','tExit'])$(id).addEventListener('change',scheduleApply);
+$('tScale').addEventListener('input',scheduleApply);
+$('tBri').addEventListener('input',scheduleApply);
 $('btnExportTheme').onclick=()=>{location.href='/api/theme/export?id='+encodeURIComponent($('tId').value||'');};
 $('btnPickTheme').onclick=()=>$('fileTheme').click();
 $('fileTheme').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=await fetch('/api/theme/import',{method:'POST',headers:{'Content-Type':'application/zip'},body:await f.arrayBuffer()});const d=await r.json();$('msg').textContent=d.ok?'主题包已导入并生效':'导入失败：'+(d.error||r.status);if(d.ok)loadState();}catch(err){$('msg').textContent='导入失败：'+err.message;}e.target.value='';};

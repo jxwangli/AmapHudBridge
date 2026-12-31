@@ -9,6 +9,19 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <TextView
+        android:id="@+id/webAddrText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#99000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:padding="8dp"
+        android:textColor="#FFB020"
+        android:textSize="13sp" />
+
     <ScrollView
         android:id="@+id/configPanel"
         android:layout_width="match_parent"
