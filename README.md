@@ -12,7 +12,7 @@
 | HUD 显示端 | 局域网自动发现采集端，接收导航帧并绘制 HUD |
 | 一体模式 | 同时运行采集与显示，适合单设备直连 HUD |
 
-所有角色共用同一个常驻前台服务 `HudBridgeService`。开启「自动运行」后（组件级开关，对齐 `wuling_cluster` 的 `PackageManager.setComponentEnabledSetting` 机制），车机通电或打开 App 均自动按已保存角色启动；仅修改角色、端口或高德来源后才需点「应用设置」重启生效。
+所有角色共用同一个常驻前台服务 `HudBridgeService`。**首次打开先进入全屏角色向导**（三张大字卡片选角色；<400dp 小屏自动紧凑模式，车萝卜 240×120 一屏可选；选「HUD 显示端」直接全屏大字导航、跳过配置表单）。开启「自动运行」后（组件级开关，对齐 `wuling_cluster` 的 `PackageManager.setComponentEnabledSetting` 机制），车机通电或打开 App 均自动按已保存角色启动；仅修改角色、端口或高德来源后才需点「应用设置」重启生效。
 
 ## 2. 高德数据读取
 
