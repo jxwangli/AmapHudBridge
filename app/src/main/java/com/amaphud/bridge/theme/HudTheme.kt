@@ -87,6 +87,7 @@ data class ThemeNodeSpec(
         val COMPONENTS = listOf(
             "GROUP", "GUIDE_ARROW", "GUIDE_DISTANCE", "GUIDE_ROAD", "LANE_ARROWS",
             "SPEED_LIMIT", "SPEED_VALUE", "TMC_BAR",
+            "TRAFFIC_LIGHT", "EXIT_SIGN", "TURN_PROGRESS", "ROUTE_INFO",
         )
         const val MAX_NODES = 24
         const val MAX_DEPTH = 32
@@ -540,6 +541,10 @@ object BuiltinThemes {
         ThemeNodeSpec("speed_limit", "SPEED_LIMIT", 12f, 52f, 28f, 28f, anchor = 4),
         ThemeNodeSpec("speed_value", "SPEED_VALUE", 80f, 42f, 80f, 30f, anchor = 4),
         ThemeNodeSpec("tmc_bar", "TMC_BAR", 8f, 86f, 224f, 4f, anchor = 0),
+        ThemeNodeSpec("traffic_light", "TRAFFIC_LIGHT", 162f, 51f, 48f, 30f, anchor = 4),
+        ThemeNodeSpec("exit_sign", "EXIT_SIGN", 8f, 41f, 110f, 12f, anchor = 0),
+        ThemeNodeSpec("turn_progress", "TURN_PROGRESS", 42f, 42f, 62f, 2.4f, anchor = 0),
+        ThemeNodeSpec("route_info", "ROUTE_INFO", 140f, 44f, 90f, 12f, anchor = 0),
     )
 }
 

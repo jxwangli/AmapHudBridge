@@ -132,8 +132,9 @@ class HudCanvasView @JvmOverloads constructor(
 
         // 1) 上层引导
         drawUpperGuidance(c, s, navigating, night, pal, minimal)
-        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, pal)
-        if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, pal)
+        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, night, pal)
+        if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, night, navigating, pal)
+        if (navigating && !minimal) drawRouteInfo(c, s, night, navigating, pal)
 
         // 2) 中层核心仪表：限速 | 车速 | 灯态/事件
         val limitPos = nodePos("SPEED_LIMIT", 26f, 66f)
@@ -141,7 +142,7 @@ class HudCanvasView @JvmOverloads constructor(
         val speedSize = (nodeFor("SPEED_VALUE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 38f) * s
         drawCompactSpeedLimit(c, limitPos.first * s, limitPos.second * s, 15f * s, frame.limitedSpeed, pal)
         drawCompactSpeed(c, speedPos.first * s, speedPos.second * s, speedSize, overspeed, night, pal)
-        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, pal)
+        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
 
         // 3) 下层贴地 AR 光毯 / TMC 路况条
         if (!minimal) drawGroundRibbon(c, s, navigating, pal)
@@ -234,15 +235,16 @@ class HudCanvasView @JvmOverloads constructor(
         paint.textAlign = Paint.Align.LEFT
     }
 
-    /** 右侧灯态/事件：多方向红绿灯（≥2 项）时改为方向胶囊排，否则为单圆标 + 大倒计时。 */
-    private fun drawCompactLightOrEvent(c: Canvas, s: Float, pal: HudPalette) {
+    /** 右侧灯态/事件：多方向红绿灯（≥2 项）时改为方向胶囊排，否则为单圆标 + 大倒计时。位置/颜色由 TRAFFIC_LIGHT 节点控制。 */
+    private fun drawCompactLightOrEvent(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         if (frame.lightItems.size >= 2) {
-            drawMultiDirectionLights(c, s, pal)
+            drawMultiDirectionLights(c, s, night, pal)
             return
         }
         val alert = pinnedAlert ?: return
-        val cx = 186f * s
-        val cy = 66f * s
+        val lrect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val cx = ((lrect?.x ?: 171f) + (lrect?.width ?: 30f) / 2f) * s
+        val cy = ((lrect?.y ?: 51f) + (lrect?.height ?: 30f) / 2f) * s
         val r = 15f * s
         val tone = toneColor(alert.tone, pal)
         fillPaint.color = parse(pal.surface)
@@ -281,11 +283,12 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。 */
-    private fun drawMultiDirectionLights(c: Canvas, s: Float, pal: HudPalette) {
+    private fun drawMultiDirectionLights(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val count = frame.lightItems.size.coerceAtMost(4)
-        val startX = 162f * s
+        val lrect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val startX = (lrect?.x ?: 162f) * s
         val cell = 19f * s
-        val cy = 66f * s
+        val cy = ((lrect?.y ?: 51f) + (lrect?.height ?: 30f) / 2f) * s
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
             val encoded = frame.lightItems[i]
@@ -315,13 +318,19 @@ class HudCanvasView @JvmOverloads constructor(
         paint.textAlign = Paint.Align.LEFT
     }
 
-    /** 高速出口牌：远景绿色，临近（≤1000 m）转黄提醒。 */
-    private fun drawExitSign(c: Canvas, s: Float, pal: HudPalette) {
+    /** 高速出口牌：远景绿色，临近（≤1000 m）转黄提醒。位置/颜色由 EXIT_SIGN 节点控制。 */
+    private fun drawExitSign(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val near = frame.exitDistanceMeters in 1..1000
-        val color = if (near) parse(pal.camera) else parse(pal.guide)
+        val baseColor = if (near) parse(pal.camera) else parse(pal.guide)
+        val color = nodeColor("EXIT_SIGN", night, baseColor)
         val text = fit("出口 ${frame.exitName} ${frame.exitDirection}".trim(), 18)
+        val rect = nodeFor("EXIT_SIGN", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val bx = (rect?.x ?: 8f) * s
+        val by = (rect?.y ?: 41f) * s
+        val bh = (rect?.height ?: 12f) * s
+        val bw = (12 + text.length * 5.4f).coerceAtMost(rect?.width ?: 118f) * s
         fillPaint.color = parse(pal.surface)
-        box.set(8f * s, 41f * s, (12 + text.length * 5.4f).coerceAtMost(118f) * s, 53f * s)
+        box.set(bx, by, bx + bw, by + bh)
         c.drawRoundRect(box, 3f * s, 3f * s, fillPaint)
         strokePaint.color = color
         strokePaint.strokeWidth = 1f * s
@@ -329,18 +338,35 @@ class HudCanvasView @JvmOverloads constructor(
         paint.color = color
         paint.textSize = 9f * s
         paint.textAlign = Paint.Align.LEFT
-        c.drawText(text, 11f * s, 50f * s, paint)
+        c.drawText(text, bx + 3f * s, by + bh * 0.75f, paint)
     }
 
-    /** 转弯进度条（高德 nextRoadProgressPrecent）：距离数字下方平滑推进。 */
-    private fun drawTurnProgress(c: Canvas, s: Float, pal: HudPalette) {
-        val x = 42f * s
-        val y = 42f * s
-        val w = 62f * s
+    /** 转弯进度条（高德 nextRoadProgressPrecent）：距离数字下方平滑推进。位置由 TURN_PROGRESS 节点控制。 */
+    private fun drawTurnProgress(c: Canvas, s: Float, night: Boolean, navigating: Boolean, pal: HudPalette) {
+        val rect = nodeFor("TURN_PROGRESS", night, navigating)?.let { worldRectOf(it) }
+        val x = (rect?.x ?: 42f) * s
+        val y = (rect?.y ?: 42f) * s
+        val w = (rect?.width ?: 62f) * s
+        val h = (rect?.height?.takeIf { it > 0.5f } ?: 2.4f) * s
         fillPaint.color = parse(pal.muted)
-        c.drawRect(x, y, x + w, y + 2.4f * s, fillPaint)
-        fillPaint.color = parse(pal.guide)
-        c.drawRect(x, y, x + w * (frame.turnProgressPercent / 100f), y + 2.4f * s, fillPaint)
+        c.drawRect(x, y, x + w, y + h, fillPaint)
+        fillPaint.color = nodeColor("TURN_PROGRESS", night, parse(pal.guide))
+        c.drawRect(x, y, x + w * (frame.turnProgressPercent / 100f), y + h, fillPaint)
+    }
+
+    /** 全程剩余距离与预计到达（ROUTE_INFO）：此前已解析但从未绘制，现纳入主题节点。 */
+    private fun drawRouteInfo(c: Canvas, s: Float, night: Boolean, navigating: Boolean, pal: HudPalette) {
+        if (frame.routeRemainDis <= 0 && frame.etaText.isEmpty()) return
+        val parts = buildList {
+            if (frame.routeRemainDis > 0) add(formatDistance(frame.routeRemainDis))
+            if (frame.etaText.isNotEmpty()) add(frame.etaText)
+        }
+        val text = fit(parts.joinToString(" · "), 20)
+        val pos = nodePos("ROUTE_INFO", 140f, 44f, baselineRatio = 0.9f)
+        paint.color = nodeColor("ROUTE_INFO", night, parse(pal.guide))
+        paint.textSize = (nodeFor("ROUTE_INFO", night, navigating)?.textSize?.takeIf { it > 0f } ?: 11f) * s
+        paint.textAlign = Paint.Align.LEFT
+        c.drawText(text, pos.first * s, pos.second * s, paint)
     }
 
     /** TMC 路况分段进度条：7 种状态色 + 本车三角标记。 */

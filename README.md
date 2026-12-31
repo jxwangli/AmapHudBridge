@@ -25,7 +25,9 @@
 
 ### 2.1 可用数据字段清单
 
-**已透传到 HUD 帧（`HudFrame`，三端同步显示）**：
+**已透传到 HUD 帧（`HudFrame`，三端同步显示；除前 8 组外均可作为主题节点选位/选色）**：
+
+> 主题节点组件全集（12 种）：`GUIDE_ARROW` / `GUIDE_DISTANCE` / `GUIDE_ROAD` / `LANE_ARROWS` / `SPEED_LIMIT` / `SPEED_VALUE` / `TMC_BAR` / `TRAFFIC_LIGHT`（红绿灯·电子眼·安全预警事件区）/ `EXIT_SIGN` / `TURN_PROGRESS` / `ROUTE_INFO`（全程剩余距离 + ETA）/ `GROUP`（分组容器）。
 
 | 字段 | 来源 | 说明 |
 |---|---|---|
