@@ -57,7 +57,6 @@ data class HudFrame(
         const val TYPE_NAV = "nav"
         const val TYPE_PING = "ping"
         const val TYPE_STATUS = "status"
-        const val TYPE_HELLO = "hello"
 
         val EMPTY = HudFrame()
     }

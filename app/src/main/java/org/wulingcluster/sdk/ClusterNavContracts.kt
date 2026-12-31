@@ -7,8 +7,6 @@ enum class NavChannelSource { NONE, AIDL, BROADCAST, DEMO }
 
 enum class NavConnectionState { STOPPED, BINDING, REGISTERING, READY, BACKOFF }
 
-enum class NavSubdomainHealth { ABSENT, FRESH, STALE }
-
 /** 当前路口的方向字段来源，供脱敏诊断使用。 */
 enum class NavTurnStatus { MISSING, DIRECT, CLEARED, RETAINED, OTHER_CHANNEL, EXPIRED }
 

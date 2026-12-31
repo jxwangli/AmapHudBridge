@@ -6,7 +6,6 @@ import java.util.ArrayDeque
 
 /** One per bridge start. Only the inbox is shared with Binder/broadcast producers. */
 internal class NavReducerPump(
-    private val timings: NavTiming,
     private val clock: () -> Long,
     private val post: (Runnable) -> Unit,
     private val schedule: (Runnable, Long) -> Unit,
@@ -40,7 +39,6 @@ internal class NavReducerPump(
         val due = at >= reducer.nextDeadlineElapsedMs()
         if (pendingLocation != null && (source != pendingLocation || due)) emit(at)
         if (event is ParsedNavEvent.LocationUpdate && !due && at < reducer.nextDeadlineElapsedMs()) {
-            if (pendingLocation != null) timings.coalesced()
             reducer.accumulateLocation(event, at)
             pendingLocation = source
             lastLocationAt = at
@@ -62,7 +60,6 @@ internal class NavReducerPump(
         synchronized(inbox) {
             closed = true
             inbox.clear()
-            timings.queue(0, null)
         }
     }
 
@@ -70,7 +67,6 @@ internal class NavReducerPump(
         synchronized(inbox) {
             if (closed) return
             inbox.addLast(Job(clock(), block))
-            timings.queue(inbox.size, inbox.peekFirst()?.at)
             if (draining) return
             draining = true
         }
@@ -80,13 +76,7 @@ internal class NavReducerPump(
     private fun drainBatch() {
         val end = clock() + 4L
         for (i in 0 until 8) {
-            val job = synchronized(inbox) {
-                // A closed pump must not overwrite the next session's queue counters.
-                val next = inbox.pollFirst()
-                if (next != null) timings.queue(inbox.size, inbox.peekFirst()?.at)
-                next
-            } ?: break
-            timings.received(job.at, clock())
+            val job = synchronized(inbox) { inbox.pollFirst() } ?: break
             job.run(job.at)
             if (clock() >= end) break
         }
@@ -110,7 +100,6 @@ internal class NavReducerPump(
             // A queued guide can renew the route. Do not advance past it or show expired data.
             val limit = minOf(now, before, synchronized(inbox) { inbox.peekFirst()?.at ?: now })
             if (due > limit) return
-            timings.deadline(now, due)
             notify = (reducer.onTick(limit) != null) || notify
             if (reducer.nextDeadlineElapsedMs() <= now) return
         }

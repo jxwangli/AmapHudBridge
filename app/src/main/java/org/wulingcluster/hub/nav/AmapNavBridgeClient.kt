@@ -47,11 +47,9 @@ class AmapNavBridgeClient(
     @Volatile private var resolvedServiceClass: String? = null
 
     @Volatile private var pump: NavReducerPump? = null
-    internal val timings = NavTiming()
 
     @Volatile private var started = false
     @Volatile private var cachedSnapshot: ClusterNavSnapshot = ClusterNavSnapshot.EMPTY
-    @Volatile private var lastManualSyncElapsedMs = 0L
 
     private var ioThread: HandlerThread? = null
     @Volatile private var ioHandler: Handler? = null
@@ -107,7 +105,7 @@ class AmapNavBridgeClient(
             ioHandler = io
             reducerHandler = red
             pump = NavReducerPump(
-                timings, SystemClock::elapsedRealtime,
+                SystemClock::elapsedRealtime,
                 post = { red.post(it) },
                 schedule = { task, delay -> red.postDelayed(task, delay) },
                 cancel = { red.removeCallbacks(it) },
@@ -206,32 +204,6 @@ class AmapNavBridgeClient(
 
         oldReducerThread?.quitSafely()
         onLog("info", "高德 9.5 双通道导航客户端已停止")
-    }
-
-    /** 主动触发一次轻查询；若未处于 READY 则立即复位退避并尝试重连。 */
-    fun requestInitialSync() {
-        val io: Handler
-        val epoch: Long
-        val binder: IBinder?
-        synchronized(connLock) {
-            if (!started) return
-            io = ioHandler ?: return
-            epoch = connectionEpoch
-            binder = activeBinder
-        }
-        io.post {
-            if (!isEpochActive(epoch)) return@post
-            if (binder == null) {
-                synchronized(connLock) { backoffIndex = 0 }
-                io.removeCallbacks(reconnectRunnable)
-                attemptBindOnIo()
-                return@post
-            }
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastManualSyncElapsedMs < MANUAL_SYNC_COOLDOWN_MS) return@post
-            lastManualSyncElapsedMs = now
-            sendInitialQueriesOnIo(binder, epoch)
-        }
     }
 
     private fun registerBroadcastReceiverOnIo(session: NavReducerPump) {
@@ -638,7 +610,6 @@ class AmapNavBridgeClient(
 
     companion object {
         private const val AMAP_PACKAGE = "com.autonavi.amapauto"
-        private const val AMAP_SERVICE_CLASS = "com.autonavi.amapauto.protocol.service.JsonProtocolService"
         private const val AMAP_ACTION = "com.autonavi.amapauto.aidl.json_protocol_service"
 
         private const val SERVER_DESCRIPTOR = "com.autonavi.amapauto.aidl.IJsonProtocolInterface"
@@ -651,7 +622,6 @@ class AmapNavBridgeClient(
         private const val TX_ON_SYNC = IBinder.FIRST_CALL_TRANSACTION + 1
 
         private val BACKOFF_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
-        private const val MANUAL_SYNC_COOLDOWN_MS = 1_000L
         private const val MAX_BROADCAST_KEYS = 64
         private const val MAX_BROADCAST_STR_LEN = 64 * 1024
     }

@@ -12,7 +12,6 @@ import android.util.AttributeSet
 import android.view.View
 import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.core.HudTurnGlyph
-import com.amaphud.bridge.theme.DayNightMode
 import com.amaphud.bridge.theme.HudLayout
 import com.amaphud.bridge.theme.HudPalette
 import com.amaphud.bridge.theme.ThemeNodeSpec

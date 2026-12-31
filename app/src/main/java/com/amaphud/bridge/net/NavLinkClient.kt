@@ -30,11 +30,6 @@ class NavLinkClient(
         worker = Thread({ loop() }, "amap-hud-link-client").apply { isDaemon = true; start() }
     }
 
-    fun retryNow() {
-        stop()
-        start()
-    }
-
     private fun loop() {
         while (running) {
             val current = attempt

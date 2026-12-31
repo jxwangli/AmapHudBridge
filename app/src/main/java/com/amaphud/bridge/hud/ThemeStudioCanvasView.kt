@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import com.amaphud.bridge.core.HudFrame
-import com.amaphud.bridge.theme.ThemeNodeSpec
 import com.amaphud.bridge.theme.ThemeNodeTree
 import com.amaphud.bridge.theme.ThemeSpec
 import kotlin.math.abs
@@ -86,8 +85,6 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
         relayout()
         overlay.invalidate()
     }
-
-    fun viewport(): Triple<Float, Float, Float> = Triple(zoom, panX, panY)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)

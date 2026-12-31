@@ -206,9 +206,4 @@ class ThemeManager(private val context: Context) {
         .put("layout", spec.layout.name).put("dayNight", spec.dayNight.name)
         .put("version", spec.version)
 
-    companion object {
-        const val KEY_THEME_API = "theme"
-        /** 主题编辑器 JSON 上限（含日夜配色与 24 个节点）。 */
-        const val MAX_EDIT_BYTES = 48 * 1024
-    }
 }

@@ -22,7 +22,6 @@ import com.amaphud.bridge.theme.ThemeManager
 import com.amaphud.bridge.theme.ThemeNodeSpec
 import com.amaphud.bridge.theme.ThemeNodeTree
 import com.amaphud.bridge.theme.ThemePackCodec
-import com.amaphud.bridge.theme.ThemeSpec
 import com.amaphud.bridge.theme.ThemeStudioState
 import com.amaphud.bridge.theme.nightVariant
 import com.amaphud.bridge.theme.toEditableJson

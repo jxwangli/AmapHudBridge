@@ -52,13 +52,6 @@ class ThemeStudioState(initial: ThemeSpec) {
         }
     }
 
-    fun cancelGesture() {
-        val base = gestureBase ?: return
-        gestureBase = null
-        draft = base.spec
-        selectedId = base.selection
-    }
-
     fun mutate(block: (ThemeSpec) -> ThemeSpec): Boolean {
         val next = block(draft)
         if (next == draft) return false
