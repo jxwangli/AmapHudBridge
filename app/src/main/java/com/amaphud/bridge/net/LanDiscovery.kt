@@ -81,8 +81,9 @@ class LanDiscovery(
                 val host = incoming.address.hostAddress.orEmpty()
                 if (isCollector) {
                     if (LanBeacon.isDiscover(raw)) {
+                        // 应答信标同样携带 httpPort，保证仅靠主动探测的显示端也能拿到网页端口
                         val reply = LanBeacon.datagram(
-                            LanBeacon.encodeBeacon(tcpPort),
+                            LanBeacon.encodeBeacon(tcpPort, httpPort),
                             incoming.address,
                             incoming.port,
                         )

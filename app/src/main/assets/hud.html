@@ -143,6 +143,11 @@ const ACCENTS=['跟随主题配色','流光青绿','晴空蓝','曜石黑','熔�
 const ACCENT_HEX=['#FF4CE8A8','#FF4CA8E8','#FFC8D4E0','#FFFF8A3D','#FFFF79A8','#FFB47CFF','#FFFFB020','#FF2FD68A','#FFFF5A5A','#FF6C8CFF','#FF5CE0E8','#FFF2F6FA','#FFD8A878'];
 const DEF_P={primary:'#FFFFFFFF',secondary:'#FFDCE6F2',guide:'#FF4CE8A8',danger:'#FFFF4D4F',camera:'#FFFFB020',ribbon:'#444CE8A8',ribbonActive:'#664CE8A8',background:'#FF000000',surface:'#FF101820',muted:'#FF3C4754'};
 let frame=null,theme=null,themeState=null,es=null,roadData=null;
+// 优化：themeSpec 文本级缓存，避免每帧重复 JSON.parse；节点索引按主题对象缓存
+let specCache={str:null,obj:null};
+function parseSpec(s){if(s===specCache.str)return specCache.obj;const o=parseTheme(s);specCache={str:s,obj:o};return o;}
+const NODE_IDX=new WeakMap();
+function byId(t){const key=t||{};let m=NODE_IDX.get(key);if(!m){m={};for(const x of ((t&&t.nodes)||[]))m[x.id]=x;NODE_IDX.set(key,m);}return m;}
 function $(id){return document.getElementById(id);}
 $('addr').textContent=location.host+' · 横屏最佳';
 for(const a of ACCENTS){const o=document.createElement('option');o.value=a;o.textContent=a;$('tAcc').appendChild(o);}
@@ -161,9 +166,9 @@ function palOf(t,night){const p=Object.assign({},DEF_P,t&&t.p||{});
 
 function condMatch(cond,night,nav){if(!cond||cond==='default')return true;
  return cond.split('+').every(x=>{const k=x.trim();return k==='day'?!night:k==='night'?night:k==='navigating'?nav:k==='cruise'?!nav:true;});}
-function nodeVisible(t,n){if(!n||n.visible===false)return false;const by={};for(const x of ((t&&t.nodes)||[]))by[x.id]=x;
+function nodeVisible(t,n){if(!n||n.visible===false)return false;const by=byId(t);
  let cur=n.parentId||'',steps=0;while(cur&&steps++<32){const p=by[cur];if(!p||p.visible===false)return false;cur=p.parentId||'';}return true;}
-function worldOf(t,n){const by={};for(const x of ((t&&t.nodes)||[]))by[x.id]=x;
+function worldOf(t,n){const by=byId(t);
  let x=(n.transform&&n.transform.x)||0,y=(n.transform&&n.transform.y)||0,cur=n.parentId||'',steps=0,seen={[n.id]:1};
  while(cur&&steps++<32&&!seen[cur]){seen[cur]=1;const p=by[cur];if(!p)break;x+=(p.transform&&p.transform.x)||0;y+=(p.transform&&p.transform.y)||0;cur=p.parentId||'';}
  return {x,y,width:(n.transform&&n.transform.width)||40,height:(n.transform&&n.transform.height)||24};}
@@ -196,7 +201,7 @@ function fmt(m){return m<=0?'--':m<1000?m+' m':(m/1000).toFixed(1)+' km';}
 function fit(s,n){s=s||'';return s.length<=n?s:s.slice(0,n-1)+'…';}
 
 function draw(f){
- const t=parseTheme((f&&f.themeSpec)||'')||theme||{};
+ const t=parseSpec((f&&f.themeSpec)||'')||theme||{};
  const night=isNight(t,f),P=palOf(t,night);
  const c=$('hud').getContext('2d');
  c.setTransform(3,0,0,3,0,0);c.fillStyle=P.background;c.fillRect(0,0,240,120);
@@ -254,7 +259,8 @@ function connect(){
  if(es)es.close();
  es=new EventSource('/stream');
  es.onopen=()=>{$('conn').textContent='实时连接';$('conn').className='';loadState();};
- es.onmessage=e=>{try{frame=JSON.parse(e.data);theme=parseTheme(frame.themeSpec)||theme;previewDraft();setSource(frame);}catch(_){}};
+let lastFrameData=null;
+ es.onmessage=e=>{if(e.data===lastFrameData)return;lastFrameData=e.data;try{frame=JSON.parse(e.data);theme=parseSpec(frame.themeSpec)||theme;previewDraft();setSource(frame);}catch(_){}};
  es.onerror=()=>{$('conn').textContent='连接中断，自动重连中…';$('conn').className='off';};
 }
 async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const d=await r.json();$('msg').textContent=d.ok?'操作成功，已同步':'操作失败：'+(d.error||r.status);if(d.ok&&path==='/api/restore')setSource(null);if(d.ok&&(path==='/api/config'||path==='/api/theme'))setTimeout(loadState,300);}catch(e){$('msg').textContent='请求失败：'+e.message;}}
@@ -272,6 +278,7 @@ async function loadState(){try{
  $('cRole').value=st.role||'collector';$('cNavPkg').value=st.amapNavPackage||st.amapPackage||'';$('cCruisePkg').value=st.amapCruisePackage||'';$('cPort').value=st.port||8899;
  $('cDemo').checked=!!st.demo;$('cAutoDiscover').checked=!!st.autoDiscover;$('cAutoStart').checked=!!st.autoStart;
  $('src').textContent=st.override?' · 网页手动覆盖':' · 高德实时';$('src').style.color=st.override?'#FFB020':'#4CE8A8';
+ previewDraft();
 }catch(_){}}
 const scenes={
  city:{mode:'NAVIGATING',turnIcon:3,segRemainDis:295,nextRoad:'金湖路',limitedSpeed:60,speedKmh:48,lightStatus:1,lightCountdownSec:12,laneIcons:[2,9,9,3],laneAdvised:[false,false,false,true],tmcSegments:[1,1,2,3,3,2,1],tmcTraveledPercent:38,lightDirs:[1,2,3],lightItems:[1012,1006,2015],turnProgressPercent:42,lat:22.81,lon:108.38,bearingDeg:90},
