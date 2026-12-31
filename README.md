@@ -23,6 +23,41 @@
 - **导航来源与巡航来源分离**：`AmapTargetResolver` 扫描 `com.autonavi.*` 与声明 `JsonProtocolService` 的包；配置分别指定「导航来源」（AIDL 绑定与导航类广播）与「巡航来源」（巡航广播；留空表示跟随导航来源）。`AmapSourceFilter` 按 `KEY_TYPE` 分类：`10001/13011/60073` 只接受导航来源，其余广播可接受导航或巡航来源；未标注发送包名且 AIDL 活跃时丢弃，AIDL 断开时放行兜底。旧配置 `amap_package` 仍兼容回退。
 - **巡航模式**：`NavMode.CRUISE`，有路名、限速、定位、红绿灯、电子眼、安全预警，无转向/路口矢量/路线概览；HUD 上层改为道路名，其余保持。
 
+### 2.1 可用数据字段清单
+
+**已透传到 HUD 帧（`HudFrame`，三端同步显示）**：
+
+| 字段 | 来源 | 说明 |
+|---|---|---|
+| road / nextRoad | 30407 / 10001 | 当前道路、下一条道路名 |
+| turnIcon | 30407 / 10001 | 转向图标（newIcon 优先，兼容双编码） |
+| roundAboutNum | 30407 / 10001 | 环岛出口编号 |
+| segRemainDis / routeRemainDis | 30407 / 10001 | 当前路段剩余距离、全程剩余距离 |
+| etaText | 30407 / 10001 | 预计到达时间文本 |
+| limitedSpeed | 30407 / 10001 | 道路限速 |
+| turnProgressPercent | 30407 | 路口进度百分比（兼容高德官方拼写 `nextRoadProgressPrecent`） |
+| exitName / exitDirection / exitDistanceMeters | 30407 | 高速出口名、方向、距离 |
+| laneIcons / laneAdvised | 30424 / 13011 | 车道图标与推荐车道（≤16 条） |
+| lightStatus / lightCountdownSec | 80189 / 13012 | 红绿灯状态与倒计时（含黄灯过渡态 -1） |
+| lightDirs / lightItems | 80189 / 13012 | 分方向灯组状态与倒计时（≤8 组，`status*1000+秒`） |
+| cameraType / cameraDistanceMeters | 80105 / 13019 | 电子眼类型与距离（含 30407 内嵌电子眼，区间测速防误报） |
+| safetyType / safetyDistanceMeters | 30425 / 10065 | 安全设施/预警类型与距离 |
+| tmcSegments / tmcTraveledPercent | 30435/30436 / 60073 | 路况色带（0–7，≤64 段）与已行驶百分比 |
+| speedKmh / lat / lon / bearingDeg | 30407/80063 / 12110 | 车速、定位、航向 |
+
+**已解析、暂未透传（保留在 `NavGuideData`，可用于后续扩展）**：
+
+| 字段 | 来源 | 说明 |
+|---|---|---|
+| nextNextRoadName / nextNextTurnIcon | 30407 | 下下条道路名与转向图标 |
+| roundAllNum / roundaboutOutAngle | 30407 | 环岛总出口数、出环角度 |
+| segRemainTime / nextSegRemainDis | 30407 | 当前路段剩余时间、下一段距离 |
+| routeRemainTime / routeAllDis | 30407/30005 | 全程剩余时间、总里程 |
+| routeRemainTrafficLightNum | 30407 | 全程剩余红绿灯数 |
+| sapaName / sapaDist / sapaType | 30407 | 服务区/收费站名称、距离、类型 |
+| endPoiName | 30407 | 终点 POI 名称 |
+| roadType | 30407 | 道路类型（高速/国道等，可用于样式切换） |
+
 ## 3. 主题模式与主题工作室
 
 主题规格 `ThemeSpec` 随每帧 JSON 同步到车机 HUD、TCP 显示端与手机网页，保证三端画面一致。
