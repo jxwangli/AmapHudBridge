@@ -25,7 +25,7 @@
 
 主题规格 `ThemeSpec` 随每帧 JSON 同步到车机 HUD、TCP 显示端与手机网页，保证三端画面一致。
 
-- **基础调节**：日夜模式（自动/日间/夜间）、4 种布局（BAND/FULL/MINIMAL/PILL）、13 组强调色、HUD 投影适配（镜像、旋转 180°、亮度、精简画面、0.5–2.0× 缩放）、TMC 路况条与出口牌开关。
+- **基础调节**：日夜模式（自动/日间/夜间）、4 种布局（BAND/FULL/MINIMAL/PILL）、13 组强调色、HUD 投影适配（镜像、旋转 180°、亮度、0.5–2.0× 缩放）、TMC 路况条与出口牌开关。
 - **内置与自定义主题**：内置主题、自定义编辑主题持久化；支持另存为新主题、删除自定义主题；内置主题与导入的 V2 包不会被原地覆盖。
 - **V2 主题包**：兼容 `wuling_cluster` `.wctheme.zip`（`manifest.json` / `layout.json` / `resources.json` / `variants/day` / `variants/night`，`schemaVersion=2`、`minRuntime=2`、资源 SHA-256 校验、节点父子无环与层级上限）。支持导入与导出，示例包见 `examples/sample_theme.wctheme.zip`。
 - **主题工作室**（`ThemeStudioActivity` + `ThemeStudioCanvasView` + `ThemeStudioState`，移植自 `wuling_cluster` `ThemeStudioScreen` 的核心工作流，未引入 Compose 与仪表素材库）：
@@ -67,7 +67,7 @@
 - **下层**：贴地青绿半透明 AR 光毯 + 白色大箭头 + 本车三角
 - **扩展信息**：TMC 分段路况条与本车位置标记、巡航多方向红绿灯、高速出口名称/方向/距离牌、转弯进度条
 - **巡航**：仅替换上层为道路名与「道路巡航」，撤转向箭头与车道排
-- 240×120 与手机网页共用同一套坐标，统一按 240×120 基准等比居中缩放；已移除过时的「精简画布」开关
+- 240×120 与手机网页共用同一套坐标，统一按 240×120 基准等比居中缩放；已移除过时的「精简画布」开关，旧主题/主题包中的 `compact`（`cmp`）字段读取时忽略且不再导出
 
 设计对照见 `preview_compare.html`，1:1 实际像素与 3× 放大渲染见 `hud_screenshot.png`，可交互功能演示见 `app_demo.html`。
 

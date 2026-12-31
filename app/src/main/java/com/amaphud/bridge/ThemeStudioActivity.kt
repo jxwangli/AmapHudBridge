@@ -168,7 +168,6 @@ class ThemeStudioActivity : Activity() {
         displayChecks = linkedMapOf(
             "mirror" to CheckBox(this).apply { text = "镜像"; textSize = 12f },
             "rotation180" to CheckBox(this).apply { text = "旋转 180°"; textSize = 12f },
-            "compact" to CheckBox(this).apply { text = "精简画面"; textSize = 12f },
             "showTmc" to CheckBox(this).apply { text = "显示 TMC 路况"; textSize = 12f },
             "showExit" to CheckBox(this).apply { text = "显示高速出口"; textSize = 12f },
         )
@@ -392,7 +391,6 @@ class ThemeStudioActivity : Activity() {
         displayFields["accentIndex"]?.setText(state.draft.accentIndex.toString())
         displayChecks["mirror"]?.isChecked = state.draft.mirror
         displayChecks["rotation180"]?.isChecked = state.draft.rotation180
-        displayChecks["compact"]?.isChecked = state.draft.compact
         displayChecks["showTmc"]?.isChecked = state.draft.showTmc
         displayChecks["showExit"]?.isChecked = state.draft.showExit
         updatingProps = false
@@ -463,7 +461,6 @@ class ThemeStudioActivity : Activity() {
             accentIndex = numField("accentIndex", state.draft.accentIndex.toFloat(), -1f, BuiltinThemes.ACCENTS.lastIndex.toFloat()).toInt(),
             mirror = displayChecks["mirror"]?.isChecked ?: false,
             rotation180 = displayChecks["rotation180"]?.isChecked ?: false,
-            compact = displayChecks["compact"]?.isChecked ?: false,
             showTmc = displayChecks["showTmc"]?.isChecked ?: true,
             showExit = displayChecks["showExit"]?.isChecked ?: true,
             name = nameEdit.text.toString().trim().take(48).ifEmpty { state.draft.name },

@@ -125,7 +125,7 @@ object ThemePackCodec {
         val settings = JSONObject()
             .put("layout", spec.layout.name).put("scale", spec.scale)
             .put("mirror", spec.mirror).put("rotation180", spec.rotation180)
-            .put("brightness", spec.brightness).put("compact", spec.compact)
+            .put("brightness", spec.brightness)
             .put("showTmc", spec.showTmc).put("showExit", spec.showExit)
             .put("dayNight", spec.dayNight.name)
             .put("accentIndex", spec.accentIndex)
@@ -238,7 +238,6 @@ object ThemePackCodec {
             mirror = hud.optBoolean("mirror", false),
             rotation180 = hud.optBoolean("rotation180", false),
             brightness = hud.optInt("brightness", 100).coerceIn(20, 100),
-            compact = hud.optBoolean("compact", false),
             showTmc = hud.optBoolean("showTmc", true),
             showExit = hud.optBoolean("showExit", true),
             dayNight = dn,

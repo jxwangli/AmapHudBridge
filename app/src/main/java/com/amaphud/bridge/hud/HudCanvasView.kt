@@ -122,8 +122,8 @@ class HudCanvasView @JvmOverloads constructor(
         }
         val navigating = frame.mode == NavMode.NAVIGATING
         val overspeed = frame.limitedSpeed > 0 && frame.speedKmh > frame.limitedSpeed
-        val minimal = theme.layout == HudLayout.MINIMAL || theme.compact
-        val pill = theme.layout == HudLayout.PILL && !theme.compact
+        val minimal = theme.layout == HudLayout.MINIMAL
+        val pill = theme.layout == HudLayout.PILL
 
         if (pill) drawPillBackdrop(c, s, night, pal)
 

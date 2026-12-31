@@ -30,7 +30,6 @@
     <string name="btn_edit_theme">编辑当前主题（配色 / 节点 / 另存）</string>
     <string name="chk_mirror">水平镜像（挡风玻璃投影）</string>
     <string name="chk_rotate">旋转 180°</string>
-    <string name="chk_compact">精简画面</string>
     <string name="chk_tmc">TMC 路况条</string>
     <string name="chk_exit">高速出口牌</string>
 </resources>

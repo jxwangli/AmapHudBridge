@@ -186,10 +186,11 @@ class HudWebServerTest {
     @Test
     fun 主题设置白名单保留跟随主题强调色并剔除非法键() {
         val obj = JSONObject(
-            """{"themeId":"amber_classic","layout":"pill","dayNight":"night","accentIndex":-1,"scale":1.4,"brightness":55,"evil":"x"}"""
+            """{"themeId":"amber_classic","layout":"pill","dayNight":"night","accentIndex":-1,"scale":1.4,"brightness":55,"compact":true,"evil":"x"}"""
         )
         val cleaned = HudWebServer.sanitizeThemeSettings(obj.toString())!!
         assertEquals("pill", cleaned.getString("layout"))
+        assertFalse(cleaned.has("compact"))
         assertEquals("night", cleaned.getString("dayNight"))
         assertEquals(-1, cleaned.getInt("accentIndex"))
         assertEquals(1.4, cleaned.getDouble("scale"), 0.001)

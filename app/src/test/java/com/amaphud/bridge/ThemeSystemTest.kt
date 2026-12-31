@@ -43,7 +43,6 @@ class ThemeSystemTest {
             brightness = 64,
             mirror = true,
             rotation180 = true,
-            compact = true,
             dayNight = DayNightMode.NIGHT,
             accentIndex = -1,
             nodes = listOf(
@@ -54,6 +53,9 @@ class ThemeSystemTest {
         assertTrue(json.length < 6_000)
         val decoded = ThemeSpec.fromCompactJson(json)!!
         assertEquals(spec, decoded)
+        assertFalse(json.contains("\"cmp\""))
+        // 旧帧/旧主题里的 cmp（精简画面）字段读取时忽略，布局完全由 lay 决定
+        assertEquals(spec, ThemeSpec.fromCompactJson(JSONObject(json).put("cmp", true).toString()))
         assertEquals("#FFFFB020", decoded.resolvedPalette(true).guide)
         assertNull(ThemeSpec.fromCompactJson("not-json"))
         assertNull(ThemeSpec.fromCompactJson(null))
@@ -168,6 +170,8 @@ class ThemeSystemTest {
             ),
         )
         val editable = base.toEditableJson().put("name", "我的夜航主题")
+        assertFalse(editable.has("compact"))
+        assertEquals("我的夜航主题", editable.getString("name"))
         val parsed = themeFromEditableJson(editable)!!
         assertEquals("我的夜航主题", parsed.name)
         assertEquals("#FF12E8A8", parsed.palette.guide)
@@ -175,7 +179,19 @@ class ThemeSystemTest {
         assertEquals(1, parsed.nodes.size)
         assertEquals("SPEED_VALUE", parsed.nodes[0].component)
         assertEquals(38f, parsed.nodes[0].textSize, 0.01f)
-        assertEquals(1, ThemePackCodec.parse(ThemePackCodec.exportZip(parsed)).spec.nodes.size)
+        val exported = ThemePackCodec.exportZip(parsed)
+        assertEquals(1, ThemePackCodec.parse(exported).spec.nodes.size)
+        val layoutJson = java.util.zip.ZipInputStream(exported.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            var text = ""
+            while (entry != null) {
+                val bytes = zis.readBytes()
+                if (entry.name == "layout.json") text = String(bytes, Charsets.UTF_8)
+                entry = zis.nextEntry
+            }
+            text
+        }
+        assertFalse(JSONObject(layoutJson).optJSONObject("hud")!!.has("compact"))
 
         assertNull(themeFromEditableJson(JSONObject("""{"id":"bad;path"}""")))
         assertNull(themeFromEditableJson(JSONObject("""{"id":""}""")))

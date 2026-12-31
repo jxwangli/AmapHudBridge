@@ -480,7 +480,7 @@ class HudWebServer(
         /** /api/theme 设置白名单；非法值剔除，不重启采集服务。 */
         private val THEME_KEYS = setOf(
             "themeId", "name", "layout", "scale", "mirror", "rotation180", "brightness",
-            "compact", "showTmc", "showExit", "dayNight", "accentIndex",
+            "showTmc", "showExit", "dayNight", "accentIndex",
         )
 
         fun sanitizeThemeSettings(json: String): JSONObject? {
@@ -503,7 +503,7 @@ class HudWebServer(
                 val a = obj.optInt("accentIndex", -1)
                 if (a in -1..12) obj.put("accentIndex", a) else obj.remove("accentIndex")
             }
-            for (key in listOf("mirror", "rotation180", "compact", "showTmc", "showExit")) {
+            for (key in listOf("mirror", "rotation180", "showTmc", "showExit")) {
                 if (obj.has(key)) obj.put(key, obj.optBoolean(key))
             }
             return obj

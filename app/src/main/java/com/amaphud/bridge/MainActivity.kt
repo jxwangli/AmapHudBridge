@@ -66,7 +66,6 @@ class MainActivity : Activity() {
     private lateinit var brightnessSeek: SeekBar
     private lateinit var mirrorCheck: CheckBox
     private lateinit var rotateCheck: CheckBox
-    private lateinit var compactCheck: CheckBox
     private lateinit var tmcCheck: CheckBox
     private lateinit var exitCheck: CheckBox
     private var themeIds = ArrayList<String>()
@@ -117,7 +116,6 @@ class MainActivity : Activity() {
         brightnessSeek = findViewById(R.id.brightnessSeek)
         mirrorCheck = findViewById(R.id.mirrorCheck)
         rotateCheck = findViewById(R.id.rotateCheck)
-        compactCheck = findViewById(R.id.compactCheck)
         tmcCheck = findViewById(R.id.tmcCheck)
         exitCheck = findViewById(R.id.exitCheck)
 
@@ -219,7 +217,6 @@ class MainActivity : Activity() {
         brightnessSeek.progress = (t.brightness - 20).coerceIn(0, 80)
         mirrorCheck.isChecked = t.mirror
         rotateCheck.isChecked = t.rotation180
-        compactCheck.isChecked = t.compact
         tmcCheck.isChecked = t.showTmc
         exitCheck.isChecked = t.showExit
         updatingThemeUi = false
@@ -243,7 +240,7 @@ class MainActivity : Activity() {
         }
         scaleSeek.setOnSeekBarChangeListener(onSeek)
         brightnessSeek.setOnSeekBarChangeListener(onSeek)
-        for (cb in listOf(mirrorCheck, rotateCheck, compactCheck, tmcCheck, exitCheck)) {
+        for (cb in listOf(mirrorCheck, rotateCheck, tmcCheck, exitCheck)) {
             cb.setOnCheckedChangeListener { _, _ -> if (!updatingThemeUi) saveThemeSettings() }
         }
     }
@@ -258,7 +255,6 @@ class MainActivity : Activity() {
                 scale = 0.5f + scaleSeek.progress / 100f,
                 dayNight = DayNightMode.entries.getOrNull(dayNightSpinner.selectedItemPosition) ?: DayNightMode.AUTO,
                 accentIndex = (accentSpinner.selectedItemPosition - 1).coerceIn(-1, BuiltinThemes.ACCENTS.lastIndex),
-                compact = compactCheck.isChecked,
                 showTmc = tmcCheck.isChecked,
                 showExit = exitCheck.isChecked,
                 layout = HudLayout.entries.getOrNull(layoutSpinner.selectedItemPosition) ?: HudLayout.BAND,

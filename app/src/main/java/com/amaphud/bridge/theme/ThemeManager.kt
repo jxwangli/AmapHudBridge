@@ -57,7 +57,6 @@ class ThemeManager(private val context: Context) {
                 mirror = if (json.has("mirror")) json.optBoolean("mirror") else base.mirror,
                 rotation180 = if (json.has("rotation180")) json.optBoolean("rotation180") else base.rotation180,
                 brightness = if (json.has("brightness")) json.optInt("brightness", base.brightness) else base.brightness,
-                compact = if (json.has("compact")) json.optBoolean("compact") else base.compact,
                 showTmc = if (json.has("showTmc")) json.optBoolean("showTmc") else base.showTmc,
                 showExit = if (json.has("showExit")) json.optBoolean("showExit") else base.showExit,
                 dayNight = dayNight,

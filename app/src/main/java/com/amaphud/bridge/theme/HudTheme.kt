@@ -198,7 +198,6 @@ data class ThemeSpec(
     val mirror: Boolean = false,
     val rotation180: Boolean = false,
     val brightness: Int = 100,
-    val compact: Boolean = false,
     val showTmc: Boolean = true,
     val showExit: Boolean = true,
     val dayNight: DayNightMode = DayNightMode.AUTO,
@@ -230,7 +229,6 @@ data class ThemeSpec(
         mirror: Boolean = this.mirror,
         rotation180: Boolean = this.rotation180,
         brightness: Int = this.brightness,
-        compact: Boolean = this.compact,
         showTmc: Boolean = this.showTmc,
         showExit: Boolean = this.showExit,
         dayNight: DayNightMode = this.dayNight,
@@ -238,7 +236,7 @@ data class ThemeSpec(
     ): ThemeSpec = copy(
         layout = layout, scale = scale.coerceIn(0.5f, 2.0f), mirror = mirror,
         rotation180 = rotation180, brightness = brightness.coerceIn(20, 100),
-        compact = compact, showTmc = showTmc, showExit = showExit,
+        showTmc = showTmc, showExit = showExit,
         dayNight = dayNight, accentIndex = accentIndex,
     )
 
@@ -248,7 +246,7 @@ data class ThemeSpec(
             .put("id", id).put("name", name).put("v", version)
             .put("lay", layout.name).put("s", scale)
             .put("m", mirror).put("rot", rotation180).put("bri", brightness)
-            .put("cmp", compact).put("tmc", showTmc).put("ext", showExit)
+            .put("tmc", showTmc).put("ext", showExit)
             .put("dn", dayNight.name).put("ac", accentIndex)
             .put("p", palette.toJson())
         nightPalette?.let { o.put("np", it.toJson()) }
@@ -304,7 +302,6 @@ data class ThemeSpec(
                 mirror = o.optBoolean("m", false),
                 rotation180 = o.optBoolean("rot", false),
                 brightness = o.optInt("bri", 100).coerceIn(20, 100),
-                compact = o.optBoolean("cmp", false),
                 showTmc = o.optBoolean("tmc", true),
                 showExit = o.optBoolean("ext", true),
                 dayNight = dn,
@@ -362,7 +359,7 @@ fun ThemeSpec.toEditableJson(): JSONObject {
         .put("id", id).put("name", name).put("version", version)
         .put("layout", layout.name).put("dayNight", dayNight.name).put("accentIndex", accentIndex)
         .put("scale", scale).put("mirror", mirror).put("rotation180", rotation180)
-        .put("brightness", brightness).put("compact", compact)
+        .put("brightness", brightness)
         .put("showTmc", showTmc).put("showExit", showExit)
         .put("palette", palette.toJson())
         .put("nightPalette", (nightPalette ?: palette.nightVariant()).toJson())
@@ -391,7 +388,7 @@ fun themeFromEditableJson(obj: JSONObject?, fallback: ThemeSpec = BuiltinThemes.
         nodes = parseEditableNodes(obj.optJSONArray("nodes")),
         scale = scale, mirror = obj.optBoolean("mirror", fallback.mirror),
         rotation180 = obj.optBoolean("rotation180", fallback.rotation180),
-        brightness = brightness, compact = obj.optBoolean("compact", fallback.compact),
+        brightness = brightness,
         showTmc = obj.optBoolean("showTmc", fallback.showTmc),
         showExit = obj.optBoolean("showExit", fallback.showExit),
         dayNight = dayNight, accentIndex = accentIndex,

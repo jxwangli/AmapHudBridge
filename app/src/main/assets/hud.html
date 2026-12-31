@@ -49,7 +49,6 @@ button.pri{background:#1c344d;border:1px solid #4CA8E8;color:#DCE6F2;border-radi
 <div class="row">
 <label><input type="checkbox" id="tMirror"> 镜像</label>
 <label><input type="checkbox" id="tRot"> 旋转 180°</label>
-<label><input type="checkbox" id="tCompact"> 精简</label>
 </div>
 <div class="row">
 <label><input type="checkbox" id="tTmc" checked> TMC 路况</label>
@@ -213,7 +212,7 @@ function drawInner(c,f,t,P,night){
  if(!f||f.type==='status'||f.mode==='STANDBY'){c.fillStyle=P.secondary;c.font='700 15px "Noto Sans CJK SC",sans-serif';c.textAlign='center';c.fillText('等待高德导航数据',120,62);return;}
  const nav=f.mode==='NAVIGATING',g=glyph(f.turnIcon,f.roundAboutNum);
  const icons=(f.laneIcons||[]).slice(0,5),adv=(f.laneAdvised||[]).indexOf(true),lanes=icons.length;
- const minimal=(t.lay==='MINIMAL'||t.cmp),pill=(t.lay==='PILL'&&!t.cmp);
+ const minimal=(t.lay==='MINIMAL'),pill=(t.lay==='PILL');
  c.textAlign='left';c.textBaseline='alphabetic';
  if(pill){c.fillStyle=P.surface;c.beginPath();c.roundRect(6,6,228,82,12);c.fill();c.strokeStyle=P.guide;c.lineWidth=1.2;c.stroke();}
  if(nav){const an=nodeFor(t,'GUIDE_ARROW',night,nav),ar=an?worldOf(t,an):null,asz=ar?Math.min(ar.width||30,ar.height||30):30;
@@ -268,7 +267,7 @@ async function loadState(){try{
  $('tLay').value=t.lay||'BAND';$('tDn').value=t.dn||'AUTO';$('tAcc').selectedIndex=Math.max(0,Math.min(ACCENTS.length-1,((t.ac==null?-1:t.ac)+1)));
  $('tScale').value=Math.round((t.s||1)*100);$('tScaleVal').textContent=(t.s||1).toFixed(2)+'×';
  $('tBri').value=t.bri||100;$('tBriVal').textContent=(t.bri||100)+'%';
- $('tMirror').checked=!!t.m;$('tRot').checked=!!t.rot;$('tCompact').checked=!!t.cmp;
+ $('tMirror').checked=!!t.m;$('tRot').checked=!!t.rot;
  $('tTmc').checked=t.tmc!==false;$('tExit').checked=t.ext!==false;
  const st=await(await fetch('/api/state')).json();
  $('cRole').value=st.role||'collector';$('cNavPkg').value=st.amapNavPackage||st.amapPackage||'';$('cCruisePkg').value=st.amapCruisePackage||'';$('cPort').value=st.port||8899;
@@ -287,7 +286,7 @@ $('tBri').oninput=()=>$('tBriVal').textContent=$('tBri').value+'%';
 $('btnApplyTheme').onclick=()=>post('/api/theme',{
  themeId:$('tId').value,layout:$('tLay').value,dayNight:$('tDn').value,accentIndex:$('tAcc').selectedIndex-1,
  scale:$('tScale').value/100,brightness:+$('tBri').value,mirror:$('tMirror').checked,rotation180:$('tRot').checked,
- compact:$('tCompact').checked,showTmc:$('tTmc').checked,showExit:$('tExit').checked
+ showTmc:$('tTmc').checked,showExit:$('tExit').checked
 });
 $('btnExportTheme').onclick=()=>{location.href='/api/theme/export?id='+encodeURIComponent($('tId').value||'');};
 $('btnPickTheme').onclick=()=>$('fileTheme').click();
@@ -402,7 +401,7 @@ $('btnEdToggle').onclick=()=>{const open=$('ed').style.display!=='none';$('ed').
 $('eReload').onclick=()=>loadStudio();
 $('ePreviewScene').onchange=previewDraft;$('ePreviewDn').onchange=previewDraft;
 function compactOf(o){if(!o)return null;return {
- id:o.id,name:o.name,v:o.version,lay:o.layout,s:o.scale,m:o.mirror,rot:o.rotation180,bri:o.brightness,cmp:o.compact,
+ id:o.id,name:o.name,v:o.version,lay:o.layout,s:o.scale,m:o.mirror,rot:o.rotation180,bri:o.brightness,
  tmc:o.showTmc,ext:o.showExit,dn:o.dayNight,ac:o.accentIndex,p:o.palette,np:o.nightPalette,nodes:o.nodes||[]};}
 function previewDraft(){
  const scene=$('ePreviewScene').value;
