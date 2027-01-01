@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 对齐真实车机（理想设置页）：近黑卡片、无描边、大圆角，分区靠底色差异 -->
+<!-- 对齐小米SU7设置页：纯白卡片、无描边、20dp大圆角、轻投影由底色差体现 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#1AFFFFFF">
+    android:color="#14000000">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#12161C" />
-            <corners android:radius="18dp" />
+            <solid android:color="#FFFFFF" />
+            <corners android:radius="20dp" />
         </shape>
     </item>
 </ripple>

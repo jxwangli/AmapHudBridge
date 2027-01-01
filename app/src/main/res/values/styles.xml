@@ -6,10 +6,10 @@
         <item name="android:colorAccent">#FFD54F</item>
     </style>
 
-    <!-- 车机风格控件：大圆角、深色、品牌色只给主操作与选中态 -->
+    <!-- 车机风格控件（对齐小米SU7设置页）：浅色面板、白卡、品牌蓝只给主操作与选中态 -->
     <style name="HudButton">
         <item name="android:background">@drawable/bg_btn</item>
-        <item name="android:textColor">#FFE8EEF5</item>
+        <item name="android:textColor">#FF22252B</item>
         <item name="android:textSize">14sp</item>
         <item name="android:minHeight">50dp</item>
         <item name="android:paddingLeft">14dp</item>
@@ -19,7 +19,7 @@
 
     <style name="HudButtonPrimary">
         <item name="android:background">@drawable/bg_btn_primary</item>
-        <item name="android:textColor">#FF07271C</item>
+        <item name="android:textColor">#FFFFFFFF</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:minHeight">50dp</item>
@@ -30,8 +30,8 @@
 
     <style name="HudField">
         <item name="android:background">@drawable/bg_field</item>
-        <item name="android:textColor">#FFFFFFFF</item>
-        <item name="android:textColorHint">#71808F</item>
+        <item name="android:textColor">#FF17181C</item>
+        <item name="android:textColorHint">#98A1AE</item>
         <item name="android:textSize">13sp</item>
         <item name="android:minHeight">46dp</item>
         <item name="android:paddingLeft">12dp</item>
@@ -41,8 +41,8 @@
     </style>
 
     <style name="HudCheck">
-        <item name="android:buttonTint">#2FC98C</item>
-        <item name="android:textColor">#FFE8EEF5</item>
+        <item name="android:buttonTint">#3D6EFF</item>
+        <item name="android:textColor">#FF22252B</item>
         <item name="android:textSize">13sp</item>
         <item name="android:minHeight">44dp</item>
         <item name="android:paddingTop">4dp</item>
@@ -58,19 +58,19 @@
     </style>
 
     <style name="HudSectionTitle">
-        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textColor">#FF17181C</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.02</item>
     </style>
 
     <style name="HudRowLabel">
-        <item name="android:textColor">#FFB7C2CE</item>
+        <item name="android:textColor">#FF565D68</item>
         <item name="android:textSize">13sp</item>
     </style>
 
     <style name="HudStatus">
-        <item name="android:textColor">#FF8A95A3</item>
+        <item name="android:textColor">#FF98A1AE</item>
         <item name="android:textSize">13sp</item>
     </style>
 </resources>

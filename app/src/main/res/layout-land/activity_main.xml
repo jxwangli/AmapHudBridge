@@ -27,7 +27,7 @@
         android:id="@+id/configPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#F20A0C0F"
+        android:background="#F2F5F6FA"
         android:fillViewport="true"
         android:padding="16dp"
         android:scrollbars="none">
@@ -400,8 +400,8 @@
                             android:layout_height="wrap_content"
                             android:max="150"
                             android:progress="50"
-                            android:progressTint="#2FC98C"
-                            android:thumbTint="#EAF2F9" />
+                            android:progressTint="#3D6EFF"
+                            android:thumbTint="#FFFFFF" />
 
                         <TextView
                             style="@style/HudRowLabel"
@@ -416,8 +416,8 @@
                             android:layout_height="wrap_content"
                             android:max="80"
                             android:progress="80"
-                            android:progressTint="#2FC98C"
-                            android:thumbTint="#EAF2F9" />
+                            android:progressTint="#3D6EFF"
+                            android:thumbTint="#FFFFFF" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -476,7 +476,7 @@
         android:id="@+id/wizardPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#F50A0C0F"
+        android:background="#F5F5F6FA"
         android:clickable="true"
         android:focusable="true"
         android:fillViewport="true"
@@ -494,7 +494,7 @@
                 android:layout_height="wrap_content"
                 android:id="@+id/wizardTitle"
                 android:text="@string/wizard_title"
-                android:textColor="#FFFFFF"
+                android:textColor="#17181C"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -504,7 +504,7 @@
                 android:layout_marginTop="4dp"
                 android:id="@+id/wizardDesc"
                 android:text="@string/wizard_desc"
-                android:textColor="#8A95A3"
+                android:textColor="#98A1AE"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -524,7 +524,7 @@
                     android:layout_height="wrap_content"
                     android:id="@+id/cardCollectorTitle"
                     android:text="@string/wizard_card_collector_title"
-                    android:textColor="#FFFFFF"
+                    android:textColor="#17181C"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
@@ -534,7 +534,7 @@
                     android:layout_marginTop="4dp"
                     android:id="@+id/cardCollectorDesc"
                     android:text="@string/wizard_card_collector_desc"
-                    android:textColor="#9AA6B4"
+                    android:textColor="#7A8595"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -555,7 +555,7 @@
                     android:layout_height="wrap_content"
                     android:id="@+id/cardDisplayTitle"
                     android:text="@string/wizard_card_display_title"
-                    android:textColor="#FFFFFF"
+                    android:textColor="#17181C"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
@@ -565,7 +565,7 @@
                     android:layout_marginTop="4dp"
                     android:id="@+id/cardDisplayDesc"
                     android:text="@string/wizard_card_display_desc"
-                    android:textColor="#9AA6B4"
+                    android:textColor="#7A8595"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -586,7 +586,7 @@
                     android:layout_height="wrap_content"
                     android:id="@+id/cardAllTitle"
                     android:text="@string/wizard_card_all_title"
-                    android:textColor="#FFFFFF"
+                    android:textColor="#17181C"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
@@ -596,7 +596,7 @@
                     android:layout_marginTop="4dp"
                     android:id="@+id/cardAllDesc"
                     android:text="@string/wizard_card_all_desc"
-                    android:textColor="#9AA6B4"
+                    android:textColor="#7A8595"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>

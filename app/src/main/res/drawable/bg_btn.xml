@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 次级按钮：深灰圆角白字（对齐真实车机设置页） -->
+<!-- 次级按钮：浅灰圆角、深色文字（小米SU7设置页语言） -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#2AFFFFFF">
+    android:color="#1E3D6EFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#232A33" />
+            <solid android:color="#ECEFF5" />
             <corners android:radius="12dp" />
         </shape>
     </item>

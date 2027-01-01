@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 主操作按钮：沉稳青绿实色，深色文字；品牌色只给最高频动作 -->
+<!-- 主操作按钮：品牌蓝实色胶囊白字，品牌色只给最高频动作 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#33052519">
+    android:color="#33FFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#2FC98C" />
+            <solid android:color="#3D6EFF" />
             <corners android:radius="12dp" />
         </shape>
     </item>
