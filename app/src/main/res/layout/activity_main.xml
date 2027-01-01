@@ -27,7 +27,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:background="#E6000000"
+        android:background="#F20A0E12"
         android:padding="18dp">
 
         <LinearLayout
@@ -42,6 +42,7 @@
             android:orientation="vertical">
 
             <RadioButton
+        style="@style/HudCheck"
                 android:id="@+id/roleCollector"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -51,6 +52,7 @@
                 android:textSize="15sp" />
 
             <RadioButton
+        style="@style/HudCheck"
                 android:id="@+id/roleDisplay"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -59,6 +61,7 @@
                 android:textSize="15sp" />
 
             <RadioButton
+        style="@style/HudCheck"
                 android:id="@+id/roleAll"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -82,6 +85,7 @@
             android:orientation="horizontal">
 
             <EditText
+        style="@style/HudField"
                 android:id="@+id/amapPackageEdit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -93,6 +97,7 @@
                 android:textSize="13sp" />
 
             <Button
+        style="@style/HudButton"
                 android:id="@+id/btnScanAmap"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -101,6 +106,7 @@
         </LinearLayout>
 
         <EditText
+        style="@style/HudField"
             android:id="@+id/cruisePackageEdit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -112,6 +118,7 @@
             android:textSize="13sp" />
 
         <CheckBox
+        style="@style/HudCheck"
             android:id="@+id/demoCheck"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -120,6 +127,7 @@
             android:textSize="14sp" />
 
         <CheckBox
+        style="@style/HudCheck"
             android:id="@+id/autoStartCheck"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -128,6 +136,7 @@
             android:textSize="14sp" />
 
         <CheckBox
+        style="@style/HudCheck"
             android:id="@+id/autoDiscoverCheck"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -141,6 +150,7 @@
             android:orientation="horizontal">
 
             <EditText
+        style="@style/HudField"
                 android:id="@+id/hostEdit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -152,6 +162,7 @@
                 android:textSize="14sp" />
 
             <EditText
+        style="@style/HudField"
                 android:id="@+id/portEdit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -172,12 +183,14 @@
             android:orientation="horizontal">
 
             <Button
+        style="@style/HudButtonPrimary"
                 android:id="@+id/btnStart"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/btn_start" />
 
             <Button
+        style="@style/HudButton"
                 android:id="@+id/btnStop"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -186,6 +199,7 @@
                 android:text="@string/btn_stop" />
 
             <Button
+        style="@style/HudButton"
                 android:id="@+id/btnRetry"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -194,6 +208,7 @@
                 android:text="@string/btn_retry" />
 
             <Button
+        style="@style/HudButton"
                 android:id="@+id/btnSettings"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -216,6 +231,7 @@
                 android:textSize="14sp" />
 
             <Spinner
+        style="@style/HudSpinner"
                 android:id="@+id/themeSpinner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -227,6 +243,7 @@
                 android:orientation="horizontal">
 
                 <Button
+        style="@style/HudButton"
                     android:id="@+id/btnImportTheme"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -235,6 +252,7 @@
                     android:textSize="11sp" />
 
                 <Button
+        style="@style/HudButton"
                     android:id="@+id/btnExportTheme"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -245,6 +263,7 @@
             </LinearLayout>
 
             <Button
+        style="@style/HudButton"
                 android:id="@+id/btnEditTheme"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -265,6 +284,7 @@
                     android:textSize="13sp" />
 
                 <Spinner
+        style="@style/HudSpinner"
                     android:id="@+id/layoutSpinner"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -284,6 +304,7 @@
                     android:textSize="13sp" />
 
                 <Spinner
+        style="@style/HudSpinner"
                     android:id="@+id/accentSpinner"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -303,6 +324,7 @@
                     android:textSize="13sp" />
 
                 <Spinner
+        style="@style/HudSpinner"
                     android:id="@+id/dayNightSpinner"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -338,6 +360,7 @@
                 android:progress="80" />
 
             <CheckBox
+        style="@style/HudCheck"
                 android:id="@+id/mirrorCheck"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -346,6 +369,7 @@
                 android:textSize="13sp" />
 
             <CheckBox
+        style="@style/HudCheck"
                 android:id="@+id/rotateCheck"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -354,6 +378,7 @@
                 android:textSize="13sp" />
 
             <CheckBox
+        style="@style/HudCheck"
                 android:id="@+id/tmcCheck"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -362,6 +387,7 @@
                 android:textSize="13sp" />
 
             <CheckBox
+        style="@style/HudCheck"
                 android:id="@+id/exitCheck"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

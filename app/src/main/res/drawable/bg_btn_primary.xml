@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主操作按钮：品牌青绿实色胶囊，深色文字（品牌色只给最高频动作，对齐真实车机的选中实色胶囊语言） -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#330B111A">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#4CE8A8" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+</ripple>

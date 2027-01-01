@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#182635" />
-    <corners android:radius="14dp" />
-    <stroke android:width="1dp" android:color="#2E5C86" />
-</shape>
+<!-- 对齐真实车机（理想设置页）：近黑卡片、无强描边、大圆角，分区靠底色差异 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#224CE8A8">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#151A20" />
+            <corners android:radius="16dp" />
+            <stroke android:width="1dp" android:color="#1C252E" />
+        </shape>
+    </item>
+</ripple>
