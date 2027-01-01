@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 次级按钮：对齐真实车机（理想设置页）的深灰圆角矩形白字 -->
+<!-- 次级按钮：深灰圆角白字（对齐真实车机设置页） -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#33FFFFFF">
+    android:color="#2AFFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#262C33" />
-            <corners android:radius="10dp" />
+            <solid android:color="#232A33" />
+            <corners android:radius="12dp" />
         </shape>
     </item>
 </ripple>

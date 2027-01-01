@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 对齐真实车机（理想设置页）：近黑卡片、无强描边、大圆角，分区靠底色差异 -->
+<!-- 对齐真实车机（理想设置页）：近黑卡片、无描边、大圆角，分区靠底色差异 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#224CE8A8">
+    android:color="#1AFFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#151A20" />
-            <corners android:radius="16dp" />
-            <stroke android:width="1dp" android:color="#1C252E" />
+            <solid android:color="#12161C" />
+            <corners android:radius="18dp" />
         </shape>
     </item>
 </ripple>
