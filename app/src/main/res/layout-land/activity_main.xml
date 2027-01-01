@@ -43,13 +43,19 @@
                 android:layout_weight="1"
                 android:orientation="horizontal">
 
-                <!-- 左栏：启动前的角色与来源配置；运行中整体隐藏 -->
+                <!-- 左栏：启动前为角色与来源配置；运行中仅保留停止/重连控制 -->
                 <LinearLayout
-                    android:id="@+id/configSetupSection"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/configSetupSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -205,40 +211,42 @@
                                 android:text="8899" />
                         </LinearLayout>
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
+                    </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            style="@style/HudButtonPrimary"
+                            android:id="@+id/btnStart"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="horizontal">
+                            android:layout_weight="1"
+                            android:text="@string/btn_start" />
 
-                            <Button
-                                style="@style/HudButtonPrimary"
-                                android:id="@+id/btnStart"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/btn_start" />
+                        <Button
+                            style="@style/HudButton"
+                            android:id="@+id/btnStop"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:enabled="false"
+                            android:text="@string/btn_stop" />
 
-                            <Button
-                                style="@style/HudButton"
-                                android:id="@+id/btnStop"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:enabled="false"
-                                android:text="@string/btn_stop" />
-
-                            <Button
-                                style="@style/HudButton"
-                                android:id="@+id/btnRetry"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:enabled="false"
-                                android:text="@string/btn_retry" />
-                        </LinearLayout>
+                        <Button
+                            style="@style/HudButton"
+                            android:id="@+id/btnRetry"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:enabled="false"
+                            android:text="@string/btn_retry" />
                     </LinearLayout>
                 </LinearLayout>
 
