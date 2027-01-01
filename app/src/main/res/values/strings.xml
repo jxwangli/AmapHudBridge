@@ -8,7 +8,6 @@
     <string name="btn_start">应用设置</string>
     <string name="btn_stop">停止</string>
     <string name="btn_retry">重新连接</string>
-    <string name="btn_settings">设置</string>
     <string name="label_status">状态</string>
     <string name="notify_title">高德导航 HUD 投屏运行中</string>
     <string name="notify_text">高德导航数据实时同步中</string>

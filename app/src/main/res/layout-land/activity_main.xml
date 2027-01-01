@@ -43,8 +43,9 @@
                 android:layout_weight="1"
                 android:orientation="horizontal">
 
-                <!-- 左栏：角色与来源 -->
+                <!-- 左栏：启动前的角色与来源配置；运行中整体隐藏 -->
                 <LinearLayout
+                    android:id="@+id/configSetupSection"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -237,15 +238,6 @@
                                 android:layout_weight="1"
                                 android:enabled="false"
                                 android:text="@string/btn_retry" />
-
-                            <Button
-                                style="@style/HudButton"
-                                android:id="@+id/btnSettings"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="@string/btn_settings" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>

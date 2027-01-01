@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         adaptWizardForTinyScreen()
         hudView.update(currentFrame, statusLine(), themeManager.current())
         hudView.setOnClickListener { if (running) toggleConfig() }
-        findViewById<Button>(R.id.btnSettings).setOnClickListener { configPanel.visibility = View.VISIBLE }
+        applyPhaseUi()
         btnStart.setOnClickListener { startBridge() }
         btnStop.setOnClickListener { stopBridge() }
         btnRetry.setOnClickListener { startBridge() }
@@ -405,6 +405,14 @@ class MainActivity : Activity() {
         configPanel.visibility = if (configPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
+    /** 什么界面只显示该界面有用的数据：启动前 = 角色与来源配置；运行中 = 停止/重连、状态与显示调节。 */
+    private fun applyPhaseUi() {
+        findViewById<View>(R.id.configSetupSection).visibility = if (running) View.GONE else View.VISIBLE
+        btnStart.visibility = if (running) View.GONE else View.VISIBLE
+        btnStop.visibility = if (running) View.VISIBLE else View.GONE
+        btnRetry.visibility = if (running) View.VISIBLE else View.GONE
+    }
+
     private fun role(): String = when (roleGroup.checkedRadioButtonId) {
         R.id.roleDisplay -> HudBridgeService.ROLE_DISPLAY
         R.id.roleAll -> HudBridgeService.ROLE_ALL
@@ -448,6 +456,7 @@ class MainActivity : Activity() {
         )
         running = true
         configPanel.visibility = View.GONE
+        applyPhaseUi()
         btnStop.isEnabled = true
         btnRetry.isEnabled = true
         refreshWebAddr()
@@ -461,6 +470,7 @@ class MainActivity : Activity() {
         appendLog("已停止")
         hudView.update(currentFrame, lastStatus, themeManager.current())
         configPanel.visibility = View.VISIBLE
+        applyPhaseUi()
         btnStop.isEnabled = false
         btnRetry.isEnabled = false
         refreshWebAddr()
