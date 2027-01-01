@@ -13,6 +13,7 @@ import android.os.SystemClock
 import com.amaphud.bridge.core.BridgeBus
 import com.amaphud.bridge.core.BridgeConfig
 import com.amaphud.bridge.core.DemoFrameGenerator
+import com.amaphud.bridge.core.DualSourceArbiter
 import com.amaphud.bridge.core.HudFrame
 import com.amaphud.bridge.core.NavSnapshotCodec
 import com.amaphud.bridge.net.HudWebServer
@@ -26,11 +27,18 @@ import com.amaphud.bridge.net.NavLinkClient
 import com.amaphud.bridge.net.NavLinkServer
 import org.json.JSONObject
 import org.wulingcluster.hub.nav.AmapNavBridgeClient
+import org.wulingcluster.sdk.ClusterNavSnapshot
 
 /** 常驻前台服务：按角色运行「高德采集 + TCP/网页服务」或「TCP 客户端」，并支持手机网页下发控制。 */
 class HudBridgeService : Service() {
 
     private var navClient: AmapNavBridgeClient? = null
+    private var fallbackNavClient: AmapNavBridgeClient? = null
+    private val sourceArbiter = DualSourceArbiter()
+    /** 切源瞬间两个归约线程可能并发发布，统一串行化。 */
+    private val sourceLock = Any()
+    private var primaryNavLabel: String = ""
+    private var fallbackNavLabel: String = ""
     private var server: NavLinkServer? = null
     private var web: HudWebServer? = null
     private var cachedHudHtml: String? = null
@@ -59,6 +67,7 @@ class HudBridgeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) return START_NOT_STICKY
         stopAll()
+        sourceArbiter.reset()
         activeService = this
         startForeground(NOTIFY_ID, buildNotification())
 
@@ -153,31 +162,44 @@ class HudBridgeService : Service() {
                 } else {
                     val navLabel = currentAmapPackage ?: "自动识别"
                     val cruiseLabel = currentCruiseAmapPackage ?: "跟随导航来源"
+                    // 双高德兜底：巡航来源配置为不同包名时另起兜底客户端，
+                    // 主源未导航时导航与巡航数据整帧切到兜底来源。
+                    val fallbackEnabled =
+                        !currentCruiseAmapPackage.isNullOrEmpty() && currentCruiseAmapPackage != currentAmapPackage
+                    primaryNavLabel = navLabel
+                    fallbackNavLabel = currentCruiseAmapPackage.orEmpty()
                     BridgeBus.emit(
                         HudFrame(type = HudFrame.TYPE_STATUS),
-                        "采集端已启动，导航来源：$navLabel；巡航来源：$cruiseLabel"
+                        if (fallbackEnabled) {
+                            "采集端已启动，导航来源：$navLabel；兜底来源：$fallbackNavLabel（主源未导航时接管导航与巡航）"
+                        } else {
+                            "采集端已启动，导航来源：$navLabel；巡航来源：$cruiseLabel"
+                        }
                     )
+                    val onDayNightChange: (Int) -> Unit = { value ->
+                        if (dayNight != value) {
+                            dayNight = value
+                            deliverLast()
+                        }
+                    }
                     navClient = AmapNavBridgeClient(
                         context = applicationContext,
-                        onSnapshotChanged = { snapshot ->
-                            deliver(
-                                NavSnapshotCodec.toHudFrame(
-                                    snapshot,
-                                    SystemClock.elapsedRealtime(),
-                                    dayNight = dayNight,
-                                )
-                            )
-                        },
+                        onSnapshotChanged = { snapshot -> handlePrimarySnapshot(snapshot) },
                         onLog = { _, msg -> BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), msg) },
                         targetPackage = currentAmapPackage,
-                        onDayNight = { value ->
-                            if (dayNight != value) {
-                                dayNight = value
-                                deliverLast()
-                            }
-                        },
+                        onDayNight = onDayNightChange,
                         cruisePackage = currentCruiseAmapPackage,
                     ).also { it.start() }
+                    if (fallbackEnabled) {
+                        fallbackNavClient = AmapNavBridgeClient(
+                            context = applicationContext,
+                            onSnapshotChanged = { snapshot -> handleFallbackSnapshot(snapshot) },
+                            onLog = { _, msg -> BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), msg) },
+                            targetPackage = currentCruiseAmapPackage,
+                            onDayNight = onDayNightChange,
+                            cruisePackage = currentCruiseAmapPackage,
+                        ).also { it.start() }
+                    }
                 }
             }
         }
@@ -188,6 +210,38 @@ class HudBridgeService : Service() {
         stopAll()
         if (activeService === this) activeService = null
         super.onDestroy()
+    }
+
+    /** 双高德仲裁：主源快照经 DualSourceArbiter 决定发布帧与切源提示。 */
+    private fun handlePrimarySnapshot(snapshot: ClusterNavSnapshot) {
+        val decision = synchronized(sourceLock) {
+            sourceArbiter.onPrimary(
+                snapshot,
+                fallbackEnabled = fallbackNavClient != null,
+                primaryLabel = primaryNavLabel,
+                fallbackLabel = fallbackNavLabel,
+            )
+        }
+        decision.switchMessage?.let {
+            BridgeBus.emit(HudFrame(type = HudFrame.TYPE_STATUS), it)
+        }
+        if (decision.publish && decision.snapshot != null) deliverSnapshot(decision.snapshot)
+    }
+
+    /** 兜底源快照：仅当前发布源为兜底时对外发布，其余缓存待切源。 */
+    private fun handleFallbackSnapshot(snapshot: ClusterNavSnapshot) {
+        val decision = synchronized(sourceLock) { sourceArbiter.onFallback(snapshot) }
+        if (decision.publish && decision.snapshot != null) deliverSnapshot(decision.snapshot)
+    }
+
+    private fun deliverSnapshot(snapshot: ClusterNavSnapshot) {
+        deliver(
+            NavSnapshotCodec.toHudFrame(
+                snapshot,
+                SystemClock.elapsedRealtime(),
+                dayNight = dayNight,
+            )
+        )
     }
 
     /** 真实帧与手机网页手动覆盖帧在此仲裁；覆盖期间 TCP、网页与本地 HUD 全部同源。 */
@@ -346,6 +400,8 @@ class HudBridgeService : Service() {
     private fun stopAll() {
         navClient?.stop()
         navClient = null
+        fallbackNavClient?.stop()
+        fallbackNavClient = null
         demoTick?.let { demoHandler?.removeCallbacks(it) }
         demoTick = null
         demoHandler = null

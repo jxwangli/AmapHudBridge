@@ -14,7 +14,7 @@
     <string name="demo_mode">演示数据模式（无高德时用于 HUD 联调）</string>
     <string name="label_amap_source">导航来源（留空自动识别）</string>
     <string name="hint_amap_package">导航包名，如 com.autonavi.amapauto</string>
-    <string name="hint_cruise_package">巡航来源包名（留空跟随导航来源）</string>
+    <string name="hint_cruise_package">兜底来源包名（主源未导航时接管导航与巡航，留空跟随导航来源）</string>
     <string name="btn_scan_amap">扫描高德</string>
     <string name="auto_start_mode">自动运行（开机通电或打开应用时自动按当前角色启动）</string>
     <string name="auto_discover_mode">局域网自动发现（免填车机 IP，自动连接采集端）</string>
