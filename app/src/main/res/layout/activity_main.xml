@@ -415,7 +415,7 @@
         android:id="@+id/wizardPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#F20B111A"
+        android:background="#F5F5F6FA"
         android:clickable="true"
         android:focusable="true"
         android:fillViewport="true"
