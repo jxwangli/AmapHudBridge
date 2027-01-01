@@ -32,7 +32,7 @@
     <string name="chk_tmc">TMC 路况条</string>
     <string name="chk_exit">高速出口牌</string>
     <string name="wizard_title">首次使用 · 这台设备是什么角色？</string>
-    <string name="wizard_desc">选错也没关系，之后随时可以在「设置」里改</string>
+    <string name="wizard_desc">选错也没关系，之后随时可以在配置面板里改（运行中点画面或按返回键呼出）</string>
     <string name="wizard_card_collector_title">车机采集端</string>
     <string name="wizard_card_collector_desc">装在车机中控上：读取高德导航数据，投屏给局域网内的 HUD 显示端</string>
     <string name="wizard_card_display_title">HUD 显示端（车萝卜等小屏）</string>
