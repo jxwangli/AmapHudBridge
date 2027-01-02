@@ -256,7 +256,7 @@ class ThemeStudioActivity : Activity() {
                 val saved = manager.saveCustom(applied.toEditableJson(), asNew = false)
                 state.markSaved(saved)
                 manager.clearDraft()
-                HudBridgeService.refreshTheme()
+                com.amaphud.bridge.core.ThemeChangeNotifier.notify()
                 renderAll()
                 say("已应用主题：${saved.name}（${saved.id}）")
             }.onFailure { say("应用失败：${it.message}") }
@@ -266,7 +266,7 @@ class ThemeStudioActivity : Activity() {
                 val saved = manager.saveCustom(state.draft.toEditableJson(), asNew = true)
                 state.markSaved(saved)
                 manager.clearDraft()
-                HudBridgeService.refreshTheme()
+                com.amaphud.bridge.core.ThemeChangeNotifier.notify()
                 renderAll()
                 say("已另存并应用：${saved.name}（${saved.id}）")
             }.onFailure { say("另存失败：${it.message}") }

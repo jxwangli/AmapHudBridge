@@ -32,7 +32,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 压缩 + 资源收缩：full/disp5 双包共同瘦身
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

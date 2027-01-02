@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 纯接收端 flavor：移除主清单里的采集端组件，声明显示端专属组件 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- 采集端专属组件（full 代码集）在纯接收端不存在，从合并清单移除 -->
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <service android:name=".HudBridgeService" tools:node="remove" />
+        <receiver android:name=".BootStartReceiver" tools:node="remove" />
+
+        <activity
+            android:name=".DispMainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".DispService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".DispBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

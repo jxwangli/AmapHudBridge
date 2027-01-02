@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 纯接收端包名与文案覆盖；其余沿用主 strings -->
+<resources>
+    <string name="app_name">高德导航 HUD 接收端</string>
+    <string name="disp_settings_title">接收设置</string>
+    <string name="disp_auto_discover">自动发现车机（同一局域网）</string>
+    <string name="disp_btn_connect">保存并连接</string>
+    <string name="disp_btn_hide">隐藏面板</string>
+    <string name="disp_hint_toggle">点导航画面或按返回键呼出本面板</string>
+</resources>

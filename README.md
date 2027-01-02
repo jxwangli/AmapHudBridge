@@ -24,7 +24,7 @@
 - **双高德兜底**：巡航来源配置为与导航来源不同的包名时（两个高德并存），另起一个兜底客户端直接绑定巡航来源；主源（高德1）导航中整帧输出主源数据，主源未导航时导航与巡航数据整帧切换到兜底来源（高德2），主源恢复导航立即夺回。仲裁在 `DualSourceArbiter`（纯 Kotlin，整帧切换不混流），切源时状态栏给出提示。
 - **双 APK 双版本**（productFlavor `device`）：
   - `full`：`AmapHudBridge.apk`，包名 `com.amaphud.bridge`，**minSdk 26（Android 8+）**，车机采集端/一体模式用；
-  - `disp5`：`AmapHudBridge-Display5.apk`，包名 `com.amaphud.bridge.disp5`，**minSdk 21（Android 5+）**，车萝卜等老安卓 HUD 显示端专用（首启选「HUD 显示端」即可，两包可共存）。通知渠道与广播注册已做版本守卫。
+  - `disp5`：`AmapHudBridge-Display5.apk`，包名 `com.amaphud.bridge.disp5`，**minSdk 21（Android 5+）**，**纯接收端**——源码集只含显示链路（TCP 客户端/局域网发现/HUD 画布/主题），不含高德采集代码，安装即用无角色选择；开机广播固定拉起接收服务；约 150 KB。通知渠道与广播注册已做版本守卫。
 - **巡航模式**：`NavMode.CRUISE`，有路名、限速、定位、红绿灯、电子眼、安全预警，无转向/路口矢量/路线概览；HUD 上层改为道路名，其余保持。
 
 ### 2.1 可用数据字段清单

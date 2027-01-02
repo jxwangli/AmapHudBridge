@@ -468,6 +468,10 @@ class HudBridgeService : Service() {
         @Volatile private var activeService: HudBridgeService? = null
 
         /** 供设置界面/工作室在修改主题后立即同步所有显示端；先重读持久化主题，避免服务实例缓存旧值。 */
+        init {
+            com.amaphud.bridge.core.ThemeChangeNotifier.onThemeChanged = { refreshTheme() }
+        }
+
         fun refreshTheme() {
             activeService?.let { svc ->
                 svc.themeManager.reload()

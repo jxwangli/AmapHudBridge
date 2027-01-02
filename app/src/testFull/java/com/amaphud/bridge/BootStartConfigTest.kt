@@ -31,7 +31,7 @@ class BootStartConfigTest {
 
     @Test
     fun bootReceiverUsesComponentEnabledSwitch() {
-        val src = projectFile("src/main/java/com/amaphud/bridge/BootStartReceiver.kt").readText()
+        val src = projectFile("src/full/java/com/amaphud/bridge/BootStartReceiver.kt").readText()
         assertTrue(src.contains("setComponentEnabledSetting"))
         assertTrue(src.contains("COMPONENT_ENABLED_STATE_DISABLED"))
         assertTrue(src.contains("Intent.ACTION_BOOT_COMPLETED"))
