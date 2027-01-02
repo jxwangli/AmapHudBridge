@@ -334,13 +334,67 @@ class MainActivity : Activity() {
             val capability = if (target.hasProtocolService) "支持导航协议" else "未检测到导航协议"
             "${target.packageName}（$capability）"
         }
-        appendLog("检测到高德：" + lines.joinToString("；"))
-        val suggested = targets.firstOrNull { it.hasProtocolService } ?: targets.first()
-        amapPackageEdit.setText(suggested.packageName)
-        val other = targets.firstOrNull { it.packageName != suggested.packageName }
-        cruisePackageEdit.setText(other?.packageName.orEmpty())
-        appendLog("导航来源已填入 ${suggested.packageName}；巡航来源" +
-            (if (other != null) "已填入 ${other.packageName}" else "留空（跟随导航来源）"))
+        appendLog("检测到 ${targets.size} 个高德：" + lines.joinToString("；"))
+        if (targets.size == 1) {
+            applyPrimaryAndFallback(targets[0], targets.drop(1))
+            return
+        }
+        val labels = targets.map { target ->
+            val capability = if (target.hasProtocolService) "支持导航协议" else "未检测到导航协议"
+            "${amapLabel(target.packageName)}\n${target.packageName} · $capability"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("选择导航来源（检测到 ${targets.size} 个高德）")
+            .setItems(labels) { _, which ->
+                val primary = targets[which]
+                val others = targets.filter { it.packageName != primary.packageName }
+                if (others.size <= 1) {
+                    applyPrimaryAndFallback(primary, others)
+                } else {
+                    pickFallbackSource(primary, others)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 选主源后选择兜底来源：多个候选时列出对话框，一个候选直接套用。 */
+    private fun pickFallbackSource(primary: com.amaphud.bridge.core.AmapTarget, others: List<com.amaphud.bridge.core.AmapTarget>) {
+        val options = others.map { target ->
+            val capability = if (target.hasProtocolService) "支持导航协议" else "未检测到导航协议"
+            "${amapLabel(target.packageName)}（${target.packageName} · $capability）"
+        } + "不设兜底（仅用主来源）"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("选择兜底来源（主源未导航时接管导航与巡航）")
+            .setItems(options.toTypedArray()) { _, which ->
+                val chosen = others.getOrNull(which)
+                applyPrimaryAndFallback(primary, listOfNotNull(chosen))
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun applyPrimaryAndFallback(
+        primary: com.amaphud.bridge.core.AmapTarget,
+        fallback: List<com.amaphud.bridge.core.AmapTarget>,
+    ) {
+        amapPackageEdit.setText(primary.packageName)
+        val picked = fallback.firstOrNull()
+        cruisePackageEdit.setText(picked?.packageName.orEmpty())
+        appendLog(
+            if (picked != null) {
+                "导航来源已设为 ${primary.packageName}；兜底来源已设为 ${picked.packageName}"
+            } else {
+                "导航来源已设为 ${primary.packageName}；无其它高德，兜底来源留空（跟随导航来源）"
+            }
+        )
+    }
+
+    private fun amapLabel(pkg: String): String = when (pkg) {
+        "com.autonavi.amapauto" -> "高德地图车机版"
+        "com.autonavi.minimap" -> "高德地图"
+        "com.autonavi.amapautolite" -> "高德地图车机轻量版"
+        else -> "高德相关应用"
     }
 
     /** 常驻显示手机网页控制地址；点击复制，解决"用户不知道车机 IP"的连接断点。 */

@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 扫描设备上全部已安装的高德相关包（避免固定白名单漏扫定制版/共存版） -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- 高德地图 AIDL JsonProtocolService 绑定与已安装高德包扫描 -->
     <queries>
