@@ -173,6 +173,20 @@ class ThemeStudioState(initial: ThemeSpec) {
         }
     }
 
+    /** 对齐选中节点：axis 0=水平居中 1=垂直居中 2=双轴居中；toParent 优先对齐父级容器。 */
+    fun alignSelected(axis: Int, toParent: Boolean = false): Boolean {
+        val node = selectedNode ?: return false
+        val r = ThemeNodeTree.worldRect(node.id, draft.nodes) ?: return false
+        val parentId = node.parentId
+        val bounds = if (toParent && parentId.isNotEmpty()) {
+            ThemeNodeTree.worldRect(parentId, draft.nodes) ?: return false
+        } else ThemeNodeTree.WorldRect(0f, 0f, 240f, 120f)
+        val dx = if (axis == 0 || axis == 2) bounds.x + (bounds.width - r.width) / 2f - r.x else 0f
+        val dy = if (axis == 1 || axis == 2) bounds.y + (bounds.height - r.height) / 2f - r.y else 0f
+        if (dx == 0f && dy == 0f) return false
+        return editNode(node.id) { n -> n.copy(x = (n.x + dx).roundToInt().toFloat(), y = (n.y + dy).roundToInt().toFloat()) }
+    }
+
     /** 按画布世界坐标增量移动节点；父级累积偏移在拖拽期间不变，故世界增量即局部增量。 */
     fun moveByWorldDelta(id: String, dx: Float, dy: Float): Boolean =
         editNode(id) { n ->

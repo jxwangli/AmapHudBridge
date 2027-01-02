@@ -26,6 +26,24 @@ class ThemeStudioStateTest {
     )
 
     @Test
+    fun 对齐到画布居中与父级居中() {
+        val s = ThemeStudioState(base())
+        s.select("grp")
+        assertTrue(s.alignSelected(0, false))
+        // grp 80 宽 -> 水平居中画布 240：x = (240-80)/2 = 80
+        assertEquals(80f, s.selectedNode!!.x, 0.01f)
+        assertTrue(s.alignSelected(1, false))
+        // grp 40 高 -> 垂直居中画布 120：y = (120-40)/2 = 40
+        assertEquals(40f, s.selectedNode!!.y, 0.01f)
+        // child 对父级居中：父级世界矩形 (80,40,80,40)，child 20x20 -> 相对父级 (30,10)
+        s.select("child")
+        assertTrue(s.alignSelected(2, true))
+        val c = s.selectedNode!!
+        assertEquals(30f, c.x, 0.01f)
+        assertEquals(10f, c.y, 0.01f)
+    }
+
+    @Test
     fun 父子节点世界坐标与显隐继承正确() {
         val nodes = base().nodes
         val rect = ThemeNodeTree.worldRect("child", nodes)

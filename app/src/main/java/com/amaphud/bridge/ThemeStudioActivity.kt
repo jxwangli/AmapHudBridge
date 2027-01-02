@@ -297,6 +297,28 @@ class ThemeStudioActivity : Activity() {
         lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         props.addView(visibleCheck)
         props.addView(lockedCheck)
+        // 一键对齐：水平/垂直居中画布，或居中到父级容器（无父级时回退画布）
+        val alignRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        for ((label, axis, toParent) in listOf(
+            Triple("水平居中", 0, false),
+            Triple("垂直居中", 1, false),
+            Triple("父级居中", 2, true),
+        )) {
+            alignRow.addView(Button(this).apply {
+                text = label
+                textSize = 10f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                setOnClickListener {
+                    if (state.alignSelected(axis, toParent)) { renderAll(); say("已$label") }
+                    else say("已对齐或无法对齐（无选中/无父级）")
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        props.addView(alignRow)
         props.addView(Button(this).apply {
             text = "应用节点属性"
             textSize = 11f
@@ -543,21 +565,48 @@ class ThemeStudioActivity : Activity() {
             }
         }
         for ((node, depth) in rows) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
             val label = "  ".repeat(depth.coerceAtMost(8)) +
-                "${if (node.locked) "[锁]" else if (node.visible) "●" else "○"}${compName(node.component)} ${node.id.take(10)}"
-            val row = TextView(this).apply {
+                "${if (node.locked) "[锁]" else if (node.visible) "●" else "○"}${compName(node.component)} ${node.id.take(8)}"
+            row.addView(TextView(this).apply {
                 text = label
                 textSize = 11f
                 setTextColor(
                     android.graphics.Color.parseColor(
-                        if (node.id == state.selectedId) "#3D6EFF" else "#17181C"
+                        when {
+                            node.id == state.selectedId -> "#3D6EFF"
+                            !node.visible -> "#98A1AE"
+                            else -> "#17181C"
+                        }
                     )
                 )
-                setPadding(4, 6, 4, 6)
+                setPadding(4, 8, 4, 8)
                 setOnClickListener { state.select(node.id); syncSceneFor(node.component); renderAll() }
-            }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(layerToggle(if (node.visible) "显" else "隐", node.visible) {
+                if (state.editNode(node.id) { it.copy(visible = !it.visible) }) {
+                    renderAll(); say(if (node.visible) "已隐藏：${compName(node.component)}" else "已显示：${compName(node.component)}")
+                }
+            })
+            row.addView(layerToggle(if (node.locked) "锁" else "开", node.locked) {
+                if (state.editNode(node.id) { it.copy(locked = !it.locked) }) {
+                    renderAll(); say(if (node.locked) "已解锁：${compName(node.component)}" else "已锁定：${compName(node.component)}")
+                }
+            })
             treeList.addView(row)
         }
+    }
+
+    /** 图层行快捷开关（显/隐、锁/开）：小字按钮，激活态用品牌蓝。 */
+    private fun layerToggle(text: String, active: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 10f
+        setTextColor(android.graphics.Color.parseColor(if (active) "#3D6EFF" else "#98A1AE"))
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setOnClickListener { onClick() }
     }
 
     private fun renderPropertyPanel() {

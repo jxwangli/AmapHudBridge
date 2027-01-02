@@ -253,6 +253,6 @@
         android:layout_height="wrap_content"
         android:paddingTop="4dp"
         android:text="草稿与线上主题隔离，仅点「应用」才改变投屏"
-        android:textColor="#FFDCE6F2"
+        android:textColor="#565D68"
         android:textSize="11sp" />
 </LinearLayout>
