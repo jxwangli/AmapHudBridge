@@ -78,8 +78,19 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
         textSize = 12f
         color = Color.parseColor("#FF3D6EFF")
     }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = Color.parseColor("#FF3D6EFF")
+    }
+    private val workbenchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        textSize = 11f
+        color = Color.parseColor("#FF565D68")
+    }
 
     init {
+        setWillNotDraw(false)
         addView(hud)
         addView(overlay)
     }
@@ -109,7 +120,9 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
     private fun relayout() {
         if (width <= 0 || height <= 0) return
         fit = min(width / 240f, height / 120f)
-        val s = fit * zoom * spec.scale
+        // 画布物理尺寸严格 2:1（真实投屏区）；spec.scale 只由 HudCanvasView 内部放大内容并裁切，
+        // 与投屏完全一致，避免此处再乘一次导致画布边界跟着膨胀、上下留白难以分辨。
+        val s = fit * zoom
         val cw = (240f * s).toInt().coerceAtLeast(1)
         val ch = (120f * s).toInt().coerceAtLeast(1)
         canvasLeft = (width - cw) / 2f + panX
@@ -120,6 +133,14 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
         }
         hud.layoutParams = lp
         overlay.layoutParams = lp
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+        val label = "240 × 120 投屏区（外侧灰边不投屏）"
+        val y = if (canvasTop >= 16f) canvasTop - 5f else (canvasTop + overlay.height + 14f).coerceAtMost(height - 4f)
+        canvas.drawText(label, canvasLeft.coerceAtLeast(4f), y, workbenchPaint)
     }
 
     private fun toDesign(ev: MotionEvent): Pair<Float, Float> {
@@ -244,6 +265,8 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
                 val paint = if (n.component == "GROUP") groupPaint else outlinePaint
                 canvas.drawRect(r.x * s, r.y * s, (r.x + r.width) * s, (r.y + r.height) * s, paint)
             }
+            // 真实 240×120 投屏区边界，与外侧工作台灰底形成清晰分界
+            canvas.drawRect(1f, 1f, width - 1f, height - 1f, borderPaint)
             val sel = spec.nodes.firstOrNull { it.id == selectedId }
             val rect = sel?.let { ThemeNodeTree.worldRect(it.id, spec.nodes) } ?: return
             val l = rect.x * s
