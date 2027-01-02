@@ -93,6 +93,8 @@ class ThemeStudioActivity : Activity() {
         hint = label
         setText(value)
         textSize = 12f
+        setTextColor(android.graphics.Color.parseColor("#17181C"))
+        setHintTextColor(android.graphics.Color.parseColor("#98A1AE"))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
@@ -101,10 +103,41 @@ class ThemeStudioActivity : Activity() {
     private fun section(text: String) {
         props.addView(TextView(this).apply {
             this.text = text
-            setTextColor(android.graphics.Color.parseColor("#FF4CE8A8"))
+            setTextColor(android.graphics.Color.parseColor("#3D6EFF"))
             textSize = 12f
             setPadding(0, 8, 0, 2)
         })
+    }
+
+    /** 调色板键 → 中文说明（hint 用）；数据键仍为 JSON 原键名。 */
+    private val paletteLabels = linkedMapOf(
+        "primary" to "主要文字（速度/距离等大字）",
+        "secondary" to "次要文字（路名/说明）",
+        "guide" to "引导色（箭头/转弯/导航主线）",
+        "danger" to "警示色（超速/急弯提醒）",
+        "camera" to "测速摄像头提示",
+        "ribbon" to "路况条底色",
+        "ribbonActive" to "路况条高亮段",
+        "background" to "画布背景",
+        "surface" to "卡片底色",
+        "muted" to "弱化文字（刻度/间隔）",
+    )
+
+    /** 组件英文 id → 中文名（树与下拉显示用；存储仍是英文 id）。 */
+    private fun compName(id: String): String = when (id) {
+        "GROUP" -> "分组"
+        "GUIDE_ARROW" -> "引导箭头"
+        "GUIDE_DISTANCE" -> "引导距离"
+        "GUIDE_ROAD" -> "路名"
+        "LANE_ARROWS" -> "车道箭头"
+        "SPEED_LIMIT" -> "限速牌"
+        "SPEED_VALUE" -> "当前速度"
+        "TMC_BAR" -> "路况条"
+        "TRAFFIC_LIGHT" -> "红绿灯"
+        "EXIT_SIGN" -> "高速出口牌"
+        "TURN_PROGRESS" -> "转弯进度"
+        "ROUTE_INFO" -> "路线信息"
+        else -> id
     }
 
     private fun buildPropertyPanel() {
@@ -115,7 +148,8 @@ class ThemeStudioActivity : Activity() {
         section("节点属性")
         compSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
-                this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, ThemeNodeSpec.COMPONENTS
+                this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                ThemeNodeSpec.COMPONENTS.map { compName(it) }
             )
         }
         props.addView(compSpinner)
@@ -125,11 +159,11 @@ class ThemeStudioActivity : Activity() {
         nodeFields = linkedMapOf(
             "X" to field("X"), "Y" to field("Y"), "宽" to field("宽度"), "高" to field("高度"),
             "锚点" to field("锚点 0..8"), "层序" to field("Z 层序"), "字号" to field("字号 0=默认"),
-            "日色" to field("日间覆盖色"), "夜色" to field("夜间覆盖色"), "条件" to field("显示条件"),
+            "日色" to field("日间覆盖色"), "夜色" to field("夜间覆盖色"), "条件" to field("显示条件：留空=总显示；可填 day/night/navigating/cruise，用+组合"),
         )
         for (et in nodeFields.values) props.addView(et)
-        visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f }
-        lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f }
+        visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
+        lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         props.addView(visibleCheck)
         props.addView(lockedCheck)
         props.addView(Button(this).apply {
@@ -143,8 +177,8 @@ class ThemeStudioActivity : Activity() {
             adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, listOf("日间配色", "夜间配色"))
         }
         props.addView(paletteSpinner)
-        paletteFields = HudPalette().toJson().keys().asSequence().associate { key ->
-            key to field(key, "")
+        paletteFields = paletteLabels.entries.associate { (key, label) ->
+            key to field(label, "")
         }.toMap(LinkedHashMap())
         for (et in paletteFields.values) props.addView(et)
         props.addView(Button(this).apply {
@@ -155,7 +189,10 @@ class ThemeStudioActivity : Activity() {
 
         section("画布与显示")
         layoutSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, HudLayout.entries.map { it.name })
+            adapter = ArrayAdapter(
+                this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("三层带", "全数据", "精简", "灵动岛胶囊")
+            )
         }
         props.addView(layoutSpinner)
         displayFields = linkedMapOf(
@@ -340,13 +377,13 @@ class ThemeStudioActivity : Activity() {
         }
         for ((node, depth) in rows) {
             val label = "  ".repeat(depth.coerceAtMost(8)) +
-                "${if (node.locked) "[锁]" else if (node.visible) "●" else "○"}${node.component} ${node.id.take(10)}"
+                "${if (node.locked) "[锁]" else if (node.visible) "●" else "○"}${compName(node.component)} ${node.id.take(10)}"
             val row = TextView(this).apply {
                 text = label
                 textSize = 11f
                 setTextColor(
                     android.graphics.Color.parseColor(
-                        if (node.id == state.selectedId) "#FF4CE8A8" else "#FFDCE6F2"
+                        if (node.id == state.selectedId) "#3D6EFF" else "#17181C"
                     )
                 )
                 setPadding(4, 6, 4, 6)

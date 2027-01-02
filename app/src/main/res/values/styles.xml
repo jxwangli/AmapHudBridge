@@ -73,4 +73,11 @@
         <item name="android:textColor">#FF98A1AE</item>
         <item name="android:textSize">13sp</item>
     </style>
+    <!-- 主题工作室浅色语言（对齐主面板）：浅底、深字、品牌蓝强调 -->
+    <style name="Theme.AmapHudBridge.Light" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F6FA</item>
+        <item name="android:textColorPrimary">#FF17181C</item>
+        <item name="android:textColorSecondary">#FF565D68</item>
+        <item name="android:colorAccent">#FF3D6EFF</item>
+    </style>
 </resources>
