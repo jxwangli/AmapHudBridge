@@ -752,7 +752,12 @@ class ThemeStudioActivity : Activity() {
         nodeFields["层序"]?.setText(node?.zIndex?.toString().orEmpty())
         val hasText = node?.component in ThemeNodeSpec.TEXT_COMPONENTS
         fontSizeRow.visibility = if (hasText) android.view.View.VISIBLE else android.view.View.GONE
-        fontSizeHint.visibility = if (hasText) android.view.View.VISIBLE else android.view.View.GONE
+        fontSizeHint.text = when (node?.component) {
+            "GROUP" -> "分组容器仅作父子定位，宽高不缩放子项；请选中具体图形节点调大小"
+            in ThemeNodeSpec.TEXT_COMPONENTS -> "0 = 跟随组件默认大小（仅文字组件可调字号）"
+            else -> "纯图形组件：调上方「宽度 / 高度」或拖四角手柄即改变图形大小"
+        }
+        fontSizeHint.visibility = android.view.View.VISIBLE
         nodeFields["字号"]?.setText(node?.textSize?.roundToInt()?.toString().orEmpty())
         nodeFields["日色"]?.setText(node?.colorDay.orEmpty())
         nodeFields["夜色"]?.setText(node?.colorNight.orEmpty())

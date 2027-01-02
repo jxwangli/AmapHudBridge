@@ -280,12 +280,12 @@ class HudCanvasView @JvmOverloads constructor(
         val ry = rect?.y ?: 4f
         val rw = rect?.width ?: 94f
         val rh = rect?.height ?: 24f
-        val cell = minOf(18f, rw / count) * s
+        val cell = GraphicMetrics.laneCell(rw, count) * s
         val x0 = rx * s + rw * s - count * cell
         val cy = (ry + rh * 0.5f) * s
         val underlineY = (ry + rh * 0.92f) * s
-        // 箭头大小随节点高度与格宽等比缩放，调高/调宽节点即调大箭头
-        val scaleFactor = minOf(rh / 24f, cell / s / 18f).coerceIn(0.35f, 2.5f)
+        // 箭头大小随节点宽高共同缩放，调宽/调高节点即等比调大箭头
+        val scaleFactor = GraphicMetrics.laneScale(rw, rh)
         val arrowSize = 12f * scaleFactor * s
         val arrowStroke = 2.1f * scaleFactor * s
         val advised = frame.laneAdvised.indexOf(true)
@@ -442,7 +442,10 @@ class HudCanvasView @JvmOverloads constructor(
         val bx = (rect?.x ?: 8f) * s
         val by = (rect?.y ?: 41f) * s
         val bh = (rect?.height ?: 12f) * s
-        val bw = (12f + text.length * (fs / s) * 0.6f).coerceAtMost(rect?.width ?: 118f) * s
+        val bw = GraphicMetrics.exitWidth(
+            rect?.width ?: GraphicMetrics.EXIT_DEFAULT_WIDTH,
+            12f + text.length * (fs / s) * 0.6f,
+        ) * s
         fillPaint.color = parse(pal.surface)
         box.set(bx, by, bx + bw, by + bh)
         c.drawRoundRect(box, 3f * s, 3f * s, fillPaint)
