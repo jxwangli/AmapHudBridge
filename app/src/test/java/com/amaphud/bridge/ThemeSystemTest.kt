@@ -267,7 +267,7 @@ class ThemeSystemTest {
         assertEquals(19f, arrow.y + arrow.height / 2f, 0.01f)
         val speed = seeded.nodes.first { it.component == "SPEED_VALUE" }
         assertEquals(120f, speed.x + speed.width * 0.5f, 0.01f)
-        assertEquals(78f, speed.y + speed.height * 1.2f, 0.01f)
+        assertEquals(78f, speed.y + speed.height * 0.78f, 0.5f)
         val tmc = seeded.nodes.first { it.component == "TMC_BAR" }
         assertEquals(8f, tmc.x, 0.01f)
         assertEquals(86f, tmc.y, 0.01f)

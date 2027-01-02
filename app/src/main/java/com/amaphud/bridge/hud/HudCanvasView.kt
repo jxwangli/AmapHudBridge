@@ -136,12 +136,18 @@ class HudCanvasView @JvmOverloads constructor(
         if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, night, navigating, pal)
         if (navigating && !minimal) drawRouteInfo(c, s, night, navigating, pal)
 
-        // 2) 中层核心仪表：限速 | 车速 | 灯态/事件
-        val limitPos = nodePos("SPEED_LIMIT", 26f, 66f)
-        val speedPos = nodePos("SPEED_VALUE", 120f, 78f, baselineRatio = 0.7f)
+        // 2) 中层核心仪表：限速 | 车速 | 灯态/事件（包围盒统一由节点 rect 推导，框即内容）
+        val limitNode = nodeFor("SPEED_LIMIT", night, navigating)
+        val limitRect = limitNode?.let { worldRectOf(it) }
+        val lcx = ((limitRect?.x ?: 11f) + (limitRect?.width ?: 30f) / 2f) * s
+        val lcy = ((limitRect?.y ?: 51f) + (limitRect?.height ?: 30f) / 2f) * s
+        val lr = (minOf(limitRect?.width ?: 30f, limitRect?.height ?: 30f) / 2f) * s
+        drawCompactSpeedLimit(c, lcx, lcy, lr, frame.limitedSpeed, pal)
+        val speedRect = nodeFor("SPEED_VALUE", night, navigating)?.let { worldRectOf(it) }
         val speedSize = (nodeFor("SPEED_VALUE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 38f) * s
-        drawCompactSpeedLimit(c, limitPos.first * s, limitPos.second * s, 15f * s, frame.limitedSpeed, pal)
-        drawCompactSpeed(c, speedPos.first * s, speedPos.second * s, speedSize, overspeed, night, pal)
+        val scx = ((speedRect?.x ?: 82f) + (speedRect?.width ?: 76f) / 2f) * s
+        val sbase = ((speedRect?.y ?: 44f) + (speedRect?.height ?: 44f) * 0.78f) * s
+        drawCompactSpeed(c, scx, sbase, speedSize, overspeed, night, pal)
         if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
 
         // 3) 下层贴地 AR 光毯 / TMC 路况条
@@ -181,30 +187,36 @@ class HudCanvasView @JvmOverloads constructor(
             c.drawText(fit(frame.road.ifEmpty { "当前道路" }, 11), roadPos.first * s, roadPos.second * s, paint)
             paint.color = parse(pal.guide)
             paint.textSize = 11f * s
-            c.drawText("道路巡航", 8f * s, 38f * s, paint)
+            c.drawText("道路巡航", roadPos.first * s, (roadPos.second + 13f) * s, paint)
         }
         if (navigating && !minimal) drawCompactLaneArrows(c, s, night, pal)
     }
 
-    /** 细线车道箭头排：白色细线箭头 + 推荐车道高亮与下方短横。 */
+    /** 细线车道箭头排：白色细线箭头 + 推荐车道高亮与下方短横。区域由 LANE_ARROWS 节点控制。 */
     private fun drawCompactLaneArrows(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val count = frame.laneIcons.size.coerceAtMost(5)
         if (count == 0) return
-        val cell = 18f * s
-        val x0 = 234f * s - count * cell
-        val y = 8f * s
+        val rect = nodeFor("LANE_ARROWS", night, true)?.let { worldRectOf(it) }
+        val rx = rect?.x ?: 140f
+        val ry = rect?.y ?: 4f
+        val rw = rect?.width ?: 94f
+        val rh = rect?.height ?: 24f
+        val cell = minOf(18f, rw / count) * s
+        val x0 = rx * s + rw * s - count * cell
+        val cy = (ry + rh * 0.5f) * s
+        val underlineY = (ry + rh * 0.92f) * s
         val advised = frame.laneAdvised.indexOf(true)
         for (i in 0 until count) {
             val cx = x0 + (i + 0.5f) * cell
             val active = i == advised
             val color = if (active) nodeColor("LANE_ARROWS", night, parse(pal.guide)) else parse(pal.secondary)
-            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, y + 8f * s, 12f * s, color, 2.1f * s)
+            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, cy, 12f * s, color, 2.1f * s)
             if (active) {
                 strokePaint.color = color
                 strokePaint.strokeWidth = 2.4f * s
                 path.reset()
-                path.moveTo(cx - 5f * s, y + 18f * s)
-                path.lineTo(cx + 5f * s, y + 18f * s)
+                path.moveTo(cx - 5f * s, underlineY)
+                path.lineTo(cx + 5f * s, underlineY)
                 c.drawPath(path, strokePaint)
             }
         }
@@ -282,13 +294,18 @@ class HudCanvasView @JvmOverloads constructor(
         c.drawText(fit(alert.label, 4), 205f * s, 74f * s, paint)
     }
 
-    /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。 */
+    /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。区域由 TRAFFIC_LIGHT 节点控制。 */
     private fun drawMultiDirectionLights(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val count = frame.lightItems.size.coerceAtMost(4)
-        val lrect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
-        val startX = (lrect?.x ?: 162f) * s
-        val cell = 19f * s
-        val cy = ((lrect?.y ?: 51f) + (lrect?.height ?: 30f) / 2f) * s
+        val rect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val rx = rect?.x ?: 153f
+        val ry = rect?.y ?: 51f
+        val rw = rect?.width ?: 57f
+        val rh = rect?.height ?: 30f
+        val cell = rw / count
+        val cy = (ry + rh * 0.40f) * s
+        val ringR = minOf(7.5f, cell * 0.42f) * s
+        val numY = (ry + rh * 0.95f) * s
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
             val encoded = frame.lightItems[i]
@@ -300,19 +317,19 @@ class HudCanvasView @JvmOverloads constructor(
                 3 -> parse(pal.camera)
                 else -> parse(pal.guide)
             }
-            val cx = startX + i * cell
+            val cx = (rx + (i + 0.5f) * cell) * s
             fillPaint.color = parse(pal.surface)
-            c.drawCircle(cx, cy - 3f * s, 7.5f * s, fillPaint)
+            c.drawCircle(cx, cy, ringR, fillPaint)
             strokePaint.color = tone
             strokePaint.strokeWidth = 1.8f * s
-            c.drawCircle(cx, cy - 3f * s, 6.4f * s, strokePaint)
+            c.drawCircle(cx, cy, ringR - 1.1f * s, strokePaint)
             paint.color = tone
             paint.textSize = 9f * s
             paint.textAlign = Paint.Align.CENTER
-            c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy, paint)
+            c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy + 3f * s, paint)
             if (sec > 0) {
                 paint.textSize = 11f * s
-                c.drawText(sec.toString(), cx, cy + 14f * s, paint)
+                c.drawText(sec.toString(), cx, numY, paint)
             }
         }
         paint.textAlign = Paint.Align.LEFT

@@ -280,7 +280,11 @@ class ThemeStudioActivity : Activity() {
     }
 
     private fun wireCanvas() {
-        canvas.onSelect = { id -> state.select(id); renderAll() }
+        canvas.onSelect = { id ->
+            state.select(id)
+            state.selectedNode?.let { syncSceneFor(it.component) }
+            renderAll()
+        }
         canvas.onGestureStart = { state.beginGesture() }
         canvas.onMove = { id, dx, dy ->
             if (state.moveByWorldDelta(id, dx, dy)) renderPreview()
@@ -304,7 +308,10 @@ class ThemeStudioActivity : Activity() {
                 .setTitle(if (parentLabel.isEmpty()) "添加根级节点" else "添加子节点到「$parentLabel」")
                 .setItems(comps.map { compName(it) }.toTypedArray()) { _, which ->
                     val id = state.addNode(comps[which], parent)
-                    if (id != null) { renderAll(); say("已添加${compName(comps[which])}：$id") }
+                    if (id != null) {
+                        syncSceneFor(comps[which])
+                        renderAll(); say("已添加${compName(comps[which])}：$id")
+                    }
                     else say("无法添加：节点数已达上限")
                 }
                 .setNegativeButton("取消", null)
@@ -390,6 +397,21 @@ class ThemeStudioActivity : Activity() {
         }
     }
 
+    /** 组件 → 预览场景（0 巡航 / 1 城市 / 2 高速）：自动切到有演示数据的场景，避免"加了节点没效果"。 */
+    private fun sceneForComponent(component: String): Int? = when (component) {
+        "EXIT_SIGN" -> 2
+        "GUIDE_ARROW", "GUIDE_DISTANCE", "GUIDE_ROAD", "LANE_ARROWS",
+        "TURN_PROGRESS", "ROUTE_INFO", "GROUND_RIBBON" -> 1
+        else -> null
+    }
+
+    private fun syncSceneFor(component: String) {
+        val target = sceneForComponent(component) ?: return
+        if (state.scenario == target) return
+        state.scenario = target
+        btnScenario.text = "场景：" + listOf("巡航", "城市", "高速")[target]
+    }
+
     private fun zoomBy(factor: Float) {
         state.zoom = (state.zoom * factor).coerceIn(0.5f, 3f)
         renderPreview()
@@ -452,7 +474,7 @@ class ThemeStudioActivity : Activity() {
                     )
                 )
                 setPadding(4, 6, 4, 6)
-                setOnClickListener { state.select(node.id); renderAll() }
+                setOnClickListener { state.select(node.id); syncSceneFor(node.component); renderAll() }
             }
             treeList.addView(row)
         }
@@ -539,7 +561,7 @@ class ThemeStudioActivity : Activity() {
         val ok = state.mutate { spec ->
             spec.copy(name = newName, nodes = spec.nodes.map { if (it.id == id) updated else it })
         }
-        if (ok) { renderAll(); say("节点属性已应用") }
+        if (ok) { syncSceneFor(updated.component); renderAll(); say("节点属性已应用") }
         else say("节点属性无效（可能形成父子循环或层级超限）")
     }
 
