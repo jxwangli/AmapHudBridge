@@ -124,4 +124,55 @@ class GraphicMetricsTest {
         assertTrue(GraphicMetrics.exitFontSize(4f, 9f) < 4f)
         assertEquals(1f, GraphicMetrics.exitFontSize(4f, 0f), 0.001f)
     }
+
+    @Test
+    fun 红绿灯大字号受圆环与灯格硬约束() {
+        // 默认基线（字号未设置时的 9/11）保持不变
+        val ring2 = GraphicMetrics.lightRingRadius(57f, 30f, 2)
+        val ring3 = GraphicMetrics.lightRingRadius(57f, 30f, 3)
+        assertEquals(9f, GraphicMetrics.lightGlyphFontSize(9f, ring2), 0.001f)
+        assertEquals(9f, GraphicMetrics.lightGlyphFontSize(9f, ring3), 0.001f)
+        assertEquals(11f, GraphicMetrics.lightCountdownFontSize(11f, 57f / 2f, 2, 51f + 12f + ring2, 51f + 28.5f), 0.001f)
+        assertEquals(11f, GraphicMetrics.lightCountdownFontSize(11f, 57f / 3f, 2, 51f + 12f + ring3, 51f + 28.5f), 0.001f)
+        // 截图场景：75×52 三灯、节点字号 26 → 方向符缩回圆内，倒计时不压圆环也不挤入邻格
+        val ring = GraphicMetrics.lightRingRadius(75f, 52f, 3)
+        val glyph = GraphicMetrics.lightGlyphFontSize(26f, ring)
+        assertTrue(glyph < 26f)
+        assertTrue(glyph <= ring * 2f + 0.001f)
+        val sec = GraphicMetrics.lightCountdownFontSize(26f, 75f / 3f, 2, 33f + 52f * 0.40f + ring, 33f + 52f * 0.95f)
+        assertTrue(sec < 26f)
+        assertTrue(sec * 0.6f * 2f <= 75f / 3f * 0.92f + 0.001f)
+        assertTrue(33f + 52f * 0.95f - sec * 0.72f >= 33f + 52f * 0.40f + ring - 0.5f - 0.001f)
+    }
+
+    @Test
+    fun 红绿灯任意尺寸任意字号都不溢出() {
+        for (count in 1..4) {
+            for (w in listOf(30f, 57f, 75f, 120f, 240f)) {
+                for (h in listOf(20f, 30f, 52f, 90f, 120f)) {
+                    for (base in listOf(9f, 26f, 60f)) {
+                        val ring = GraphicMetrics.lightRingRadius(w, h, count)
+                        val cell = w / count
+                        val cy = h * 0.40f
+                        val baseline = h * 0.95f
+                        val glyph = GraphicMetrics.lightGlyphFontSize(base, ring)
+                        val sec = GraphicMetrics.lightCountdownFontSize(base, cell, 2, cy + ring, baseline)
+                        assertTrue("glyph=$glyph ring=$ring", glyph <= ring * 2f + 0.001f)
+                        assertTrue("sec=$sec cell=$cell", sec * 0.6f * 2f <= cell * 0.92f + 0.001f)
+                        assertTrue("sec=$sec ringBottom=${cy + ring} baseline=$baseline", baseline - sec * 0.72f >= cy + ring - 0.5f - 0.001f)
+                    }
+                }
+            }
+        }
+        // 单灯事件图标：默认 19 不变，大字号受内椭圆短半轴封顶
+        assertEquals(19f, GraphicMetrics.badgeIconFontSize(57f, 30f, 1f, 19f), 0.001f)
+        assertTrue(GraphicMetrics.badgeIconFontSize(57f, 30f, 1f, 60f) < 60f)
+        for (w in listOf(30f, 57f, 75f, 120f)) {
+            for (h in listOf(20f, 30f, 52f, 90f)) {
+                val k = (minOf(w, h) / 30f).coerceIn(0.35f, 2.5f)
+                val fs = GraphicMetrics.badgeIconFontSize(w, h, k, 80f)
+                assertTrue("fs=$fs w=$w h=$h", fs <= (minOf(w, h) / 2f - 3.6f * k) * 2f * 0.85f + 0.001f)
+            }
+        }
+    }
 }

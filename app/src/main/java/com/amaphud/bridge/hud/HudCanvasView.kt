@@ -390,7 +390,9 @@ class HudCanvasView @JvmOverloads constructor(
             val iconInset = 3.6f * k * s
             box.set(cx - rx + iconInset, cy - ry + iconInset, cx + rx - iconInset, cy + ry - iconInset)
             c.drawOval(box, fillPaint)
-            val iconFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 19f * k, s)
+            val iconBase = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)
+                ?.textSize?.takeIf { it > 0f } ?: (19f * k)
+            val iconFs = GraphicMetrics.badgeIconFontSize(lw, lh, k, iconBase) * s
             paint.color = parse(pal.background)
             paint.textSize = iconFs
             paint.textAlign = Paint.Align.CENTER
@@ -415,8 +417,18 @@ class HudCanvasView @JvmOverloads constructor(
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
         val k = GraphicMetrics.lightStrokeScale(rw, rh, count)
-        val ringR = GraphicMetrics.lightRingRadius(rw, rh, count) * s
+        val ringRDesign = GraphicMetrics.lightRingRadius(rw, rh, count)
+        val ringR = ringRDesign * s
         val numY = (ry + rh * 0.95f) * s
+        // 节点字号可整体调大，但方向符不超过圆环、倒计时不压圆环也不挤入相邻灯格
+        val nodeFs = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.textSize?.takeIf { it > 0f }
+        val glyphFs = GraphicMetrics.lightGlyphFontSize(nodeFs ?: (9f * k), ringRDesign) * s
+        val maxDigits = (0 until count).maxOfOrNull { (frame.lightItems[it] % 1000).toString().length } ?: 1
+        val secFs = GraphicMetrics.lightCountdownFontSize(
+            nodeFs ?: (11f * k), cell, maxDigits,
+            ringBottom = ry + rh * 0.40f + ringRDesign,
+            baseline = ry + rh * 0.95f,
+        ) * s
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
             val encoded = frame.lightItems[i]
@@ -434,13 +446,12 @@ class HudCanvasView @JvmOverloads constructor(
             strokePaint.color = tone
             strokePaint.strokeWidth = 1.8f * k * s
             c.drawCircle(cx, cy, maxOf(0.5f * s, ringR - 1.1f * k * s), strokePaint)
-            val dirFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 9f * k, s)
             paint.color = tone
-            paint.textSize = dirFs
+            paint.textSize = glyphFs
             paint.textAlign = Paint.Align.CENTER
-            c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy + dirFs * 0.33f, paint)
+            c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy + glyphFs * 0.33f, paint)
             if (sec > 0) {
-                paint.textSize = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 11f * k, s)
+                paint.textSize = secFs
                 c.drawText(sec.toString(), cx, numY, paint)
             }
         }

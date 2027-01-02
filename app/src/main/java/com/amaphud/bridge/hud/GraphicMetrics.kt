@@ -51,6 +51,19 @@ object GraphicMetrics {
         minOf(lightScale(width, height), lightRingRadius(width, height, count) / 7f)
             .coerceAtLeast(0.35f)
 
+    /** 圆内方向符字号：节点字号可整体调大，但受圆半径封顶，绝不溢出圆环。 */
+    fun lightGlyphFontSize(base: Float, ringRadius: Float): Float =
+        min(base, ringRadius * 1.30f).coerceAtLeast(1f)
+
+    /** 倒计时数字字号：受格宽（不挤入相邻灯格）、圆环下方净空（不压圆环）与节点字号三重约束。 */
+    fun lightCountdownFontSize(
+        base: Float, cell: Float, maxDigits: Int, ringBottom: Float, baseline: Float,
+    ): Float {
+        val byWidth = cell * 0.92f / (0.6f * maxDigits.coerceAtLeast(1).toFloat())
+        val byHeight = (baseline - ringBottom + 0.5f) / 0.72f
+        return minOf(base, byWidth, byHeight).coerceAtLeast(1f)
+    }
+
     /** 转向箭头横纵缩放基准：宽高独立驱动，图形严格落在节点框内。 */
     fun arrowUnitX(width: Float): Float = width / 100f
     fun arrowUnitY(height: Float): Float = height / 100f
@@ -73,4 +86,10 @@ object GraphicMetrics {
     /** 出口牌字号：受牌高约束，避免缩小节点后文字溢出上下边界。 */
     fun exitFontSize(rectHeight: Float, textSize: Float): Float =
         min(textSize, rectHeight * 0.85f).coerceAtLeast(1f)
+
+    /** 单灯事件徽标内图标字号：节点字号可调大，但不超过内椭圆短半轴的两倍，绝不溢出圆标。 */
+    fun badgeIconFontSize(width: Float, height: Float, scale: Float, base: Float): Float {
+        val inner = (min(width, height) / 2f - 3.6f * scale).coerceAtLeast(0.5f)
+        return min(base, inner * 2f * 0.85f).coerceAtLeast(1f)
+    }
 }
