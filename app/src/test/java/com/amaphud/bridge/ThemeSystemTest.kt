@@ -327,6 +327,17 @@ class ThemeSystemTest {
         assertTrue("期望拒绝包含「$expect」的包，实际=${err?.message}", err != null && expect in err.message.orEmpty())
     }
 
+    @Test
+    fun 字号组件集合与组件全集及基线文字节点一致() {
+        assertTrue(ThemeNodeSpec.TEXT_COMPONENTS.isNotEmpty())
+        assertTrue(ThemeNodeSpec.TEXT_COMPONENTS.all { it in ThemeNodeSpec.COMPONENTS })
+        val baseline = ThemeSpec().withBaselineNodes()
+        val textBaseline = baseline.nodes
+            .filter { it.component in ThemeNodeSpec.TEXT_COMPONENTS }
+            .map { it.component }.toSet()
+        assertEquals(ThemeNodeSpec.TEXT_COMPONENTS, textBaseline)
+    }
+
     private fun readZip(bytes: ByteArray): MutableMap<String, ByteArray> {
         val map = HashMap<String, ByteArray>()
         java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zis ->

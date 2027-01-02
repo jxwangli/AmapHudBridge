@@ -89,6 +89,11 @@ data class ThemeNodeSpec(
             "SPEED_LIMIT", "SPEED_VALUE", "TMC_BAR",
             "TRAFFIC_LIGHT", "EXIT_SIGN", "TURN_PROGRESS", "ROUTE_INFO", "GROUND_RIBBON",
         )
+        /** 含文字、支持 textSize 字号覆盖的组件；其余为纯图形组件，字号设置不生效。 */
+        val TEXT_COMPONENTS = setOf(
+            "GUIDE_DISTANCE", "GUIDE_ROAD", "SPEED_LIMIT", "SPEED_VALUE",
+            "TRAFFIC_LIGHT", "EXIT_SIGN", "ROUTE_INFO",
+        )
         const val MAX_NODES = 24
         const val MAX_DEPTH = 32
     }

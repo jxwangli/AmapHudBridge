@@ -51,6 +51,8 @@ class ThemeStudioActivity : Activity() {
     private lateinit var compSpinner: Spinner
     private lateinit var parentSpinner: Spinner
     private lateinit var nodeFields: LinkedHashMap<String, EditText>
+    private lateinit var fontSizeRow: LinearLayout
+    private lateinit var fontSizeHint: TextView
     private lateinit var visibleCheck: CheckBox
     private lateinit var lockedCheck: CheckBox
     private lateinit var paletteSpinner: Spinner
@@ -305,11 +307,18 @@ class ThemeStudioActivity : Activity() {
         val anchorRow = stepperRow("锚点", 1, 0, 8)
         val zRow = stepperRow("层序", 1, -10, 10)
         val tsRow = stepperRow("字号", 1, 0, 60)
+        fontSizeRow = tsRow.first
+        fontSizeHint = TextView(this).apply {
+            text = "0 = 跟随组件默认大小（仅文字组件可调）"
+            textSize = 10f
+            setTextColor(android.graphics.Color.parseColor("#7A8595"))
+        }
         nodeFields = linkedMapOf(
             "X" to xRow.second, "Y" to yRow.second, "宽" to wRow.second, "高" to hRow.second,
             "锚点" to anchorRow.second, "层序" to zRow.second, "字号" to tsRow.second,
         )
         for (row in listOf(xRow, yRow, wRow, hRow, anchorRow, zRow, tsRow)) props.addView(row.first)
+        props.addView(fontSizeHint)
         val dayRow = colorRow("日间覆盖色（留空=跟随配色）")
         nodeFields["日色"] = dayRow.second
         props.addView(dayRow.first)
@@ -738,6 +747,9 @@ class ThemeStudioActivity : Activity() {
         nodeFields["高"]?.setText(node?.height?.roundToInt()?.toString().orEmpty())
         nodeFields["锚点"]?.setText(node?.anchor?.toString().orEmpty())
         nodeFields["层序"]?.setText(node?.zIndex?.toString().orEmpty())
+        val hasText = node?.component in ThemeNodeSpec.TEXT_COMPONENTS
+        fontSizeRow.visibility = if (hasText) android.view.View.VISIBLE else android.view.View.GONE
+        fontSizeHint.visibility = if (hasText) android.view.View.VISIBLE else android.view.View.GONE
         nodeFields["字号"]?.setText(node?.textSize?.roundToInt()?.toString().orEmpty())
         nodeFields["日色"]?.setText(node?.colorDay.orEmpty())
         nodeFields["夜色"]?.setText(node?.colorNight.orEmpty())
