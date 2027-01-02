@@ -185,7 +185,7 @@ class HudCanvasView @JvmOverloads constructor(
         val limitRect = limitNode?.let { worldRectOf(it) }
         val lcx = ((limitRect?.x ?: 11f) + (limitRect?.width ?: 30f) / 2f) * s
         val lcy = ((limitRect?.y ?: 51f) + (limitRect?.height ?: 30f) / 2f) * s
-        val lr = (minOf(limitRect?.width ?: 30f, limitRect?.height ?: 30f) / 2f) * s
+        val lr = (GraphicMetrics.uniformSize(limitRect?.width ?: 30f, limitRect?.height ?: 30f) / 2f) * s
         layers += zOf("SPEED_LIMIT") to {
             drawCompactSpeedLimit(
                 c, lcx, lcy, lr, frame.limitedSpeed, pal,
@@ -239,7 +239,7 @@ class HudCanvasView @JvmOverloads constructor(
         val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
         if (navigating) {
             val arrowNode = nodeFor("GUIDE_ARROW", night, navigating)
-            val arrowSize = arrowNode?.let { minOf(it.width, it.height) } ?: 30f
+            val arrowSize = arrowNode?.let { GraphicMetrics.uniformSize(it.width, it.height) } ?: 30f
             val arrowRect = arrowNode?.let { worldRectOf(it) }
             val arrowCx = (arrowRect?.let { it.x + it.width / 2f } ?: 22f)
             val arrowCy = (arrowRect?.let { it.y + it.height / 2f } ?: 19f)
@@ -264,7 +264,7 @@ class HudCanvasView @JvmOverloads constructor(
             paint.textSize = roadFs
             paint.textAlign = Paint.Align.LEFT
             c.drawText(fit(frame.road.ifEmpty { "当前道路" }, 11), roadPos.first * s, roadPos.second * s, paint)
-            paint.color = parse(pal.guide)
+            paint.color = nodeColor("GUIDE_ROAD", night, parse(pal.guide))
             paint.textSize = (roadFs * 0.69f).coerceAtLeast(8f * s)
             c.drawText("道路巡航", roadPos.first * s, (roadPos.second + roadFs / s * 0.81f) * s, paint)
         }
@@ -347,10 +347,11 @@ class HudCanvasView @JvmOverloads constructor(
         val ly = lrect?.y ?: 51f
         val lw = lrect?.width ?: 57f
         val lh = lrect?.height ?: 30f
-        val r = minOf(lw, lh) / 2f * s
+        val size = GraphicMetrics.uniformSize(lw, lh)
+        val r = size / 2f * s
         val cx = (lx + r / s) * s
         val cy = (ly + lh / 2f) * s
-        val k = (minOf(lw, lh) / 30f).coerceIn(0.35f, 2.5f)
+        val k = (size / 30f).coerceIn(0.35f, 2.5f)
         val tone = nodeColor("TRAFFIC_LIGHT", night, toneColor(alert.tone, pal))
         fillPaint.color = parse(pal.surface)
         c.drawCircle(cx, cy, r, fillPaint)
@@ -398,9 +399,9 @@ class HudCanvasView @JvmOverloads constructor(
         val rh = rect?.height ?: 30f
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
-        val ringR = minOf(rh * 0.30f, cell * 0.42f) * s
+        val k = GraphicMetrics.lightScale(rw, rh)
+        val ringR = minOf(rh * 0.30f, cell * 0.42f) * k * s
         val numY = (ry + rh * 0.95f) * s
-        val k = (rh / 30f).coerceIn(0.35f, 2.5f)
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
             val encoded = frame.lightItems[i]
@@ -591,7 +592,7 @@ class HudCanvasView @JvmOverloads constructor(
         }
 
         strokePaint.color = parse(pal.guide)
-        strokePaint.strokeWidth = 1.8f * s
+        strokePaint.strokeWidth = 1.8f * bendScale * s
         path.reset()
         path.moveTo(cx + bend - topHalf, topY)
         path.lineTo(cx - botHalf, botY)
@@ -602,7 +603,7 @@ class HudCanvasView @JvmOverloads constructor(
         c.drawPath(path, strokePaint)
 
         dashPaint.color = parse(pal.secondary)
-        dashPaint.strokeWidth = 1.2f * s
+        dashPaint.strokeWidth = 1.2f * bendScale * s
         dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * s, 3f * s), 0f)
         for (i in 1 until lanes) {
             val f = i.toFloat() / lanes

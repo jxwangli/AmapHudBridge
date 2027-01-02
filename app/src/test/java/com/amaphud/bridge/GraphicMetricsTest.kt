@@ -44,4 +44,19 @@ class GraphicMetricsTest {
         assertTrue(GraphicMetrics.exitMaxChars(160f, 9f) > GraphicMetrics.exitMaxChars(60f, 9f))
         assertEquals(1, GraphicMetrics.exitMaxChars(8f, 9f))
     }
+
+    @Test
+    fun 等比图形调宽或调高任一维度均放大() {
+        assertEquals(30f, GraphicMetrics.uniformSize(30f, 30f), 0.001f)
+        assertTrue(GraphicMetrics.uniformSize(60f, 30f) > 30f)
+        assertTrue(GraphicMetrics.uniformSize(30f, 60f) > 30f)
+        assertEquals(GraphicMetrics.uniformSize(60f, 30f), GraphicMetrics.uniformSize(30f, 60f), 0.001f)
+    }
+
+    @Test
+    fun 红绿灯调宽或调高任一维度均放大() {
+        assertEquals(1f, GraphicMetrics.lightScale(57f, 30f), 0.001f)
+        assertTrue(GraphicMetrics.lightScale(114f, 30f) > 1f)
+        assertTrue(GraphicMetrics.lightScale(57f, 60f) > 1f)
+    }
 }

@@ -1,6 +1,7 @@
 package com.amaphud.bridge.hud
 
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * 图形组件尺寸几何：节点宽高直接决定图形实际大小；
@@ -29,4 +30,12 @@ object GraphicMetrics {
     /** 出口牌内可容纳的最大字符数，防止缩小节点后文字溢出边框。 */
     fun exitMaxChars(rectWidth: Float, fontSize: Float): Int =
         ((rectWidth - 6f) / (fontSize.coerceAtLeast(1f) * 0.6f)).toInt().coerceAtLeast(1)
+
+    /** 等比图形基准尺寸：宽或高任一增大都会放大图形，默认方形下等于基线边长。 */
+    fun uniformSize(width: Float, height: Float): Float =
+        sqrt((width * height).coerceAtLeast(0f))
+
+    /** 红绿灯缩放系数：宽或高任一增大都会放大灯圈与文字。 */
+    fun lightScale(width: Float, height: Float): Float =
+        max(height / 30f, width / 57f).coerceIn(0.35f, 2.5f)
 }
