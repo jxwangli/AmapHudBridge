@@ -3,6 +3,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 纯接收端不扫描应用，移除采集端所需的全包查询权限 -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+
     <application>
         <!-- 采集端专属组件（full 代码集）在纯接收端不存在，从合并清单移除 -->
         <activity android:name=".MainActivity" tools:node="remove" />

@@ -286,9 +286,13 @@ class HudCanvasView @JvmOverloads constructor(
         }
         val alert = pinnedAlert ?: return
         val lrect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
-        val cx = ((lrect?.x ?: 171f) + (lrect?.width ?: 30f) / 2f) * s
-        val cy = ((lrect?.y ?: 51f) + (lrect?.height ?: 30f) / 2f) * s
-        val r = 15f * s
+        val lx = lrect?.x ?: 153f
+        val ly = lrect?.y ?: 51f
+        val lw = lrect?.width ?: 57f
+        val lh = lrect?.height ?: 30f
+        val r = minOf(lw, lh) / 2f * s
+        val cx = (lx + r / s) * s
+        val cy = (ly + lh / 2f) * s
         val tone = toneColor(alert.tone, pal)
         fillPaint.color = parse(pal.surface)
         c.drawCircle(cx, cy, r, fillPaint)
@@ -322,7 +326,7 @@ class HudCanvasView @JvmOverloads constructor(
         paint.color = tone
         paint.textSize = 21f * s
         paint.textAlign = Paint.Align.LEFT
-        c.drawText(fit(alert.label, 4), 205f * s, 74f * s, paint)
+        c.drawText(fit(alert.label, 4), (lx + lw + 2f) * s, (ly + lh * 0.78f) * s, paint)
     }
 
     /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。区域由 TRAFFIC_LIGHT 节点控制。 */
@@ -529,22 +533,28 @@ class HudCanvasView @JvmOverloads constructor(
         dashPaint.pathEffect = null
 
         fillPaint.color = parse(pal.primary)
+        // 本车箭头跟随 GROUND_RIBBON 节点位置与尺寸，拖动/缩放光毯时不脱离
         if (navigating) {
+            val tipY = (gy + gh * 0.11f) * s
+            val armY = (gy + gh * 0.46f) * s
+            val stemY = (gy + gh * 0.75f) * s
+            val outer = gw * 0.045f * s
+            val inner = gw * 0.017f * s
             head.reset()
-            head.moveTo(cx + bend * 0.35f, 95f * s)
-            head.lineTo(cx - 8f * s, 105f * s)
-            head.lineTo(cx - 3f * s, 105f * s)
-            head.lineTo(cx - 3f * s, 113f * s)
-            head.lineTo(cx + 3f * s, 113f * s)
-            head.lineTo(cx + 3f * s, 105f * s)
-            head.lineTo(cx + 8f * s, 105f * s)
+            head.moveTo(cx + bend * 0.35f, tipY)
+            head.lineTo(cx - outer, armY)
+            head.lineTo(cx - inner, armY)
+            head.lineTo(cx - inner, stemY)
+            head.lineTo(cx + inner, stemY)
+            head.lineTo(cx + inner, armY)
+            head.lineTo(cx + outer, armY)
             head.close()
             c.drawPath(head, fillPaint)
         } else {
             head.reset()
-            head.moveTo(cx, 103f * s)
-            head.lineTo(cx - 6f * s, 114f * s)
-            head.lineTo(cx + 6f * s, 114f * s)
+            head.moveTo(cx, (gy + gh * 0.39f) * s)
+            head.lineTo(cx - gw * 0.034f * s, (gy + gh * 0.79f) * s)
+            head.lineTo(cx + gw * 0.034f * s, (gy + gh * 0.79f) * s)
             head.close()
             c.drawPath(head, fillPaint)
         }

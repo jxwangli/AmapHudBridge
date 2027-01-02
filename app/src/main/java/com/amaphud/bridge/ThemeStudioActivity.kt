@@ -127,6 +127,9 @@ class ThemeStudioActivity : Activity() {
             .setTitle(title)
             .setItems(options.toTypedArray()) { _, which ->
                 et.setText(if (which == names.size) "" else hexes[which])
+                // 点色板即生效，不再需要回头点「应用」
+                if (et in nodeFields.values) applyPropertyPanel(structural = false)
+                else if (et in paletteFields.values) applyPalettePanel()
             }
             .setNegativeButton("取消", null)
             .show()
@@ -366,7 +369,7 @@ class ThemeStudioActivity : Activity() {
         }
         props.addView(alignRow)
         props.addView(Button(this).apply {
-            text = "应用节点属性"
+            text = "应用组件与分组"
             textSize = 11f
             setOnClickListener { applyPropertyPanel() }
         })
@@ -458,12 +461,18 @@ class ThemeStudioActivity : Activity() {
             "showTmc" to CheckBox(this).apply { text = "显示 TMC 路况"; textSize = 12f },
             "showExit" to CheckBox(this).apply { text = "显示高速出口"; textSize = 12f },
         )
-        for (cb in displayChecks.values) props.addView(cb)
-        props.addView(Button(this).apply {
-            text = "应用显示设置"
-            textSize = 11f
-            setOnClickListener { applyDisplayPanel() }
-        })
+        for (cb in displayChecks.values) {
+            cb.setOnCheckedChangeListener { _, _ -> if (!updatingProps) applyDisplayPanel() }
+            props.addView(cb)
+        }
+        val onDisplaySelect = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!updatingProps) applyDisplayPanel()
+            }
+        }
+        layoutSpinner.onItemSelectedListener = onDisplaySelect
+        accentDisplaySpinner.onItemSelectedListener = onDisplaySelect
 
         paletteSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
