@@ -192,19 +192,10 @@ class MainActivity : Activity() {
             themeIds.add(t.optString("id"))
             names.add(t.optString("name"))
         }
-        themeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-        layoutSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            arrayOf("三层带", "全数据", "精简", "灵动岛胶囊"),
-        )
-        accentSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            BuiltinThemes.ACCENT_LABELS,
-        )
-        dayNightSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            arrayOf("自动跟随高德", "强制日间", "强制夜间"),
-        )
+        themeSpinner.adapter = lightAdapter(names)
+        layoutSpinner.adapter = lightAdapter(arrayOf("三层带", "全数据", "精简", "灵动岛胶囊").toList())
+        accentSpinner.adapter = lightAdapter(BuiltinThemes.ACCENT_LABELS.toList())
+        dayNightSpinner.adapter = lightAdapter(arrayOf("自动跟随高德", "强制日间", "强制夜间").toList())
         val t = themeManager.current()
         themeSpinner.setSelection(themeIds.indexOf(t.id).coerceAtLeast(0))
         layoutSpinner.setSelection(HudLayout.entries.indexOf(t.layout).coerceAtLeast(0))
@@ -241,6 +232,12 @@ class MainActivity : Activity() {
             cb.setOnCheckedChangeListener { _, _ -> if (!updatingThemeUi) saveThemeSettings() }
         }
     }
+
+    /** 浅色面板上的 Spinner 适配器：收起态深字、弹层白底深字 */
+    private fun lightAdapter(items: List<String>): ArrayAdapter<String> =
+        ArrayAdapter(this, R.layout.spinner_item_light, items).apply {
+            setDropDownViewResource(R.layout.spinner_dropdown_item_light)
+        }
 
     private fun saveThemeSettings() {
         val selectedId = themeIds.getOrNull(themeSpinner.selectedItemPosition)

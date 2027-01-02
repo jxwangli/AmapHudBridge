@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 次级按钮文字：禁用态明显变灰，避免"点了没反应"的误解 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="#FF9AA2AE" />
+    <item android:color="#FF22252B" />
+</selector>

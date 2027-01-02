@@ -340,7 +340,7 @@
             <SeekBar
                 android:id="@+id/scaleSeek"
                 android:progressTint="#3D6EFF"
-                android:thumbTint="#FFFFFF"
+                android:thumbTint="#22252B"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:max="150"
@@ -356,7 +356,7 @@
             <SeekBar
                 android:id="@+id/brightnessSeek"
                 android:progressTint="#3D6EFF"
-                android:thumbTint="#FFFFFF"
+                android:thumbTint="#22252B"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:max="80"
@@ -406,7 +406,7 @@
             android:layout_marginTop="10dp"
             android:minLines="2"
             android:text="@string/label_status"
-            android:textColor="#98A1AE"
+            android:textColor="#565D68"
             android:textSize="13sp" />
         </LinearLayout>
     </ScrollView>
@@ -443,7 +443,7 @@
                 android:layout_marginTop="4dp"
                 android:id="@+id/wizardDesc"
                 android:text="@string/wizard_desc"
-                android:textColor="#98A1AE"
+                android:textColor="#565D68"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -472,7 +472,7 @@
                     android:layout_marginTop="3dp"
                     android:id="@+id/cardCollectorDesc"
                 android:text="@string/wizard_card_collector_desc"
-                    android:textColor="#7A8595"
+                    android:textColor="#565D68"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -492,7 +492,7 @@
                     android:layout_height="wrap_content"
                     android:id="@+id/cardDisplayTitle"
                 android:text="@string/wizard_card_display_title"
-                    android:textColor="#4CA8E8"
+                android:textColor="#3D6EFF"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
@@ -502,7 +502,7 @@
                     android:layout_marginTop="3dp"
                     android:id="@+id/cardDisplayDesc"
                 android:text="@string/wizard_card_display_desc"
-                    android:textColor="#7A8595"
+                    android:textColor="#565D68"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -532,7 +532,7 @@
                     android:layout_marginTop="3dp"
                     android:id="@+id/cardAllDesc"
                 android:text="@string/wizard_card_all_desc"
-                    android:textColor="#7A8595"
+                    android:textColor="#565D68"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>

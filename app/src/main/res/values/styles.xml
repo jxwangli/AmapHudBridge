@@ -9,7 +9,7 @@
     <!-- 车机风格控件（对齐小米SU7设置页）：浅色面板、白卡、品牌蓝只给主操作与选中态 -->
     <style name="HudButton">
         <item name="android:background">@drawable/bg_btn</item>
-        <item name="android:textColor">#FF22252B</item>
+        <item name="android:textColor">@color/btn_text</item>
         <item name="android:textSize">14sp</item>
         <item name="android:minHeight">50dp</item>
         <item name="android:paddingLeft">14dp</item>
