@@ -227,7 +227,7 @@ class HudCanvasView @JvmOverloads constructor(
         fillPaint.color = parse(pal.surface) and 0x00FFFFFF or 0xC0000000.toInt()
         c.drawRect(0f, 111f * s, 240f * s, 120f * s, fillPaint)
         paint.color = nodeColor("ROUTE_INFO", night, parse(pal.secondary))
-        paint.textSize = 8.5f * s
+        paint.textSize = fontSize("ROUTE_INFO", night, navigating, 8.5f, s)
         paint.textAlign = Paint.Align.CENTER
         c.drawText(fit(parts.joinToString(" · "), 34), 120f * s, 117.5f * s, paint)
         paint.textAlign = Paint.Align.LEFT
@@ -245,7 +245,7 @@ class HudCanvasView @JvmOverloads constructor(
             val arrowCy = (arrowRect?.let { it.y + it.height / 2f } ?: 19f)
             drawSolidNavArrow(
                 c, glyph, arrowCx * s, arrowCy * s, arrowSize * s, primary,
-                (arrowSize * 0.18f).coerceIn(2f, 8f) * s,
+                (arrowSize * 0.18f).coerceIn(2f, 20f) * s,
             )
             val distPos = nodePos("GUIDE_DISTANCE", 42f, 26f)
             val distSize = (nodeFor("GUIDE_DISTANCE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 20f) * s
@@ -436,16 +436,16 @@ class HudCanvasView @JvmOverloads constructor(
         val near = frame.exitDistanceMeters in 1..1000
         val baseColor = if (near) parse(pal.camera) else parse(pal.guide)
         val color = nodeColor("EXIT_SIGN", night, baseColor)
-        val text = fit("出口 ${frame.exitName} ${frame.exitDirection}".trim(), 18)
+        val raw = "出口 ${frame.exitName} ${frame.exitDirection}".trim()
         val rect = nodeFor("EXIT_SIGN", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
         val fs = fontSize("EXIT_SIGN", night, frame.mode == NavMode.NAVIGATING, 9f, s)
         val bx = (rect?.x ?: 8f) * s
         val by = (rect?.y ?: 41f) * s
         val bh = (rect?.height ?: 12f) * s
-        val bw = GraphicMetrics.exitWidth(
-            rect?.width ?: GraphicMetrics.EXIT_DEFAULT_WIDTH,
-            12f + text.length * (fs / s) * 0.6f,
-        ) * s
+        val textW = 12f + raw.length * (fs / s) * 0.6f
+        val bw = GraphicMetrics.exitWidth(rect?.width ?: GraphicMetrics.EXIT_DEFAULT_WIDTH, textW) * s
+        val maxChars = GraphicMetrics.exitMaxChars(bw / s, fs / s)
+        val text = fit(raw, maxChars)
         fillPaint.color = parse(pal.surface)
         box.set(bx, by, bx + bw, by + bh)
         c.drawRoundRect(box, 3f * s, 3f * s, fillPaint)
@@ -526,11 +526,12 @@ class HudCanvasView @JvmOverloads constructor(
             c.drawRect(x0 + i * cell, y0, x0 + (i + 1) * cell - 0.6f * s, y0 + barH, fillPaint)
         }
         val markerX = x0 + totalW * (frame.tmcTraveledPercent / 100f)
+        val markerK = (barH / s / 3.4f).coerceIn(0.5f, 4f)
         fillPaint.color = parse(pal.primary)
         head.reset()
-        head.moveTo(markerX, y0 - 2f * s)
-        head.lineTo(markerX - 3.2f * s, y0 - 6f * s)
-        head.lineTo(markerX + 3.2f * s, y0 - 6f * s)
+        head.moveTo(markerX, y0 - 2f * markerK * s)
+        head.lineTo(markerX - 3.2f * markerK * s, y0 - 6f * markerK * s)
+        head.lineTo(markerX + 3.2f * markerK * s, y0 - 6f * markerK * s)
         head.close()
         c.drawPath(head, fillPaint)
     }
@@ -553,9 +554,10 @@ class HudCanvasView @JvmOverloads constructor(
         val gw = gRect?.width ?: 176f
         val gh = gRect?.height ?: 28f
         val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
+        val bendScale = gw / 176f
         val bend = when (glyph) {
-            HudTurnGlyph.LEFT, HudTurnGlyph.SHARP_LEFT, HudTurnGlyph.SLIGHT_LEFT -> -10f * s
-            HudTurnGlyph.RIGHT, HudTurnGlyph.SHARP_RIGHT, HudTurnGlyph.SLIGHT_RIGHT -> 10f * s
+            HudTurnGlyph.LEFT, HudTurnGlyph.SHARP_LEFT, HudTurnGlyph.SLIGHT_LEFT -> -10f * bendScale * s
+            HudTurnGlyph.RIGHT, HudTurnGlyph.SHARP_RIGHT, HudTurnGlyph.SLIGHT_RIGHT -> 10f * bendScale * s
             else -> 0f
         }
         val topY = gy * s

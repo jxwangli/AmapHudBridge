@@ -38,4 +38,10 @@ class GraphicMetricsTest {
         assertEquals(60f, GraphicMetrics.exitWidth(60f, textW), 0.001f)
         assertEquals(160f, GraphicMetrics.exitWidth(160f, textW), 0.001f)
     }
+
+    @Test
+    fun 出口牌缩小后按宽度裁切文字() {
+        assertTrue(GraphicMetrics.exitMaxChars(160f, 9f) > GraphicMetrics.exitMaxChars(60f, 9f))
+        assertEquals(1, GraphicMetrics.exitMaxChars(8f, 9f))
+    }
 }

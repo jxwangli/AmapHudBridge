@@ -25,4 +25,8 @@ object GraphicMetrics {
     /** 出口牌宽度：超过默认基线时直接取节点宽度，缩小或默认时按文字自适应并受节点宽度约束。 */
     fun exitWidth(rectWidth: Float, textWidth: Float): Float =
         if (rectWidth > EXIT_DEFAULT_WIDTH) rectWidth else textWidth.coerceAtMost(rectWidth)
+
+    /** 出口牌内可容纳的最大字符数，防止缩小节点后文字溢出边框。 */
+    fun exitMaxChars(rectWidth: Float, fontSize: Float): Int =
+        ((rectWidth - 6f) / (fontSize.coerceAtLeast(1f) * 0.6f)).toInt().coerceAtLeast(1)
 }
