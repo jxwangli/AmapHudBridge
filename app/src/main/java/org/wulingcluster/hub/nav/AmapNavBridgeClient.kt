@@ -231,8 +231,14 @@ class AmapNavBridgeClient(
         }
         val filter = IntentFilter(AmapNavProtocolParser.ACTION_AMAP_BROADCAST)
         val ok = runCatching {
-            // 高德车机版通过跨应用广播提供导航组件数据。仅接收限定类型和大小的数据。
-            ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                // 高德车机版通过跨应用广播提供导航组件数据。仅接收限定类型和大小的数据。
+                ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            } else {
+                // Android 12 及以下无导出标志要求；disp5（Android 5 显示端）若误选采集角色也走此分支
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(receiver, filter)
+            }
             true
         }.getOrElse { e ->
             onLog("warn", "注册高德标准广播失败: ${e.message}")

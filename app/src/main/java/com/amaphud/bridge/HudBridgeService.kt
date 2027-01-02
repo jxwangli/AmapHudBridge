@@ -431,13 +431,19 @@ class HudBridgeService : Service() {
         return html
     }
 
+    @Suppress("DEPRECATION")
     private fun buildNotification(): Notification {
-        // minSdk 26 起通知渠道为必需，无需再做版本判断
-        val channel = NotificationChannel(
-            CHANNEL_ID, "高德导航 HUD 投屏", NotificationManager.IMPORTANCE_LOW
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            // minSdk 26 起通知渠道为必需；disp5（Android 5 显示端）走旧版构造
+            val channel = NotificationChannel(
+                CHANNEL_ID, "高德导航 HUD 投屏", NotificationManager.IMPORTANCE_LOW
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
+        }
+        return builder
             .setContentTitle(getString(R.string.notify_title))
             .setContentText(getString(R.string.notify_text))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)

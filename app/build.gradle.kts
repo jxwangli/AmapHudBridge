@@ -15,6 +15,21 @@ android {
         versionName = "1.0"
     }
 
+    // 双包：full = 车机采集/一体（Android 8+）；disp5 = 车萝卜等老安卓 5 系 HUD 显示端专用
+    flavorDimensions += "device"
+    productFlavors {
+        create("full") {
+            dimension = "device"
+            minSdk = 26
+        }
+        create("disp5") {
+            dimension = "device"
+            minSdk = 21
+            applicationIdSuffix = ".disp5"
+            versionNameSuffix = "-disp5"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
