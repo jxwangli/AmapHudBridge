@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -28,6 +29,7 @@ import com.amaphud.bridge.theme.nightVariant
 import com.amaphud.bridge.theme.toEditableJson
 import com.amaphud.bridge.theme.withBaselineNodes
 import java.io.File
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** 独立主题工作室（移植 wuling_cluster ThemeStudio 核心工作流）：草稿编辑、节点树、拖拽缩放、撤销重做、场景预览。 */
@@ -54,7 +56,18 @@ class ThemeStudioActivity : Activity() {
     private lateinit var paletteSpinner: Spinner
     private lateinit var paletteFields: LinkedHashMap<String, EditText>
     private lateinit var layoutSpinner: Spinner
-    private lateinit var displayFields: Map<String, EditText>
+    private lateinit var accentDisplaySpinner: Spinner
+    private lateinit var scaleSeek: SeekBar
+    private lateinit var scaleValueText: TextView
+    private lateinit var brightnessSeek: SeekBar
+    private lateinit var brightnessValueText: TextView
+    private lateinit var condButtons: Map<String, TextView>
+    private val condTerms = linkedMapOf(
+        "day" to "白天",
+        "night" to "夜间",
+        "navigating" to "导航中",
+        "cruise" to "巡航中",
+    )
     private lateinit var displayChecks: Map<String, CheckBox>
     private var updatingProps = false
     /** 父节点下拉的真实 id 选项（显示为「中文名 · id」，提交时按下标映射回 id） */
@@ -261,6 +274,11 @@ class ThemeStudioActivity : Activity() {
         props.addView(nameEdit)
 
         section("节点属性")
+        props.addView(TextView(this).apply {
+            text = "组件类型"
+            textSize = 11f
+            setTextColor(android.graphics.Color.parseColor("#565D68"))
+        })
         compSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -268,6 +286,11 @@ class ThemeStudioActivity : Activity() {
             )
         }
         props.addView(compSpinner)
+        props.addView(TextView(this).apply {
+            text = "所属分组（父节点）"
+            textSize = 11f
+            setTextColor(android.graphics.Color.parseColor("#565D68"))
+        })
         val parents = mutableListOf("<根节点>")
         parentSpinner = Spinner(this).apply { adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, parents) }
         props.addView(parentSpinner)
@@ -284,15 +307,38 @@ class ThemeStudioActivity : Activity() {
             "锚点" to anchorRow.second, "层序" to zRow.second, "字号" to tsRow.second,
         )
         for (row in listOf(xRow, yRow, wRow, hRow, anchorRow, zRow, tsRow)) props.addView(row.first)
-        val dayRow = colorRow("日间覆盖色（#RRGGBB / #AARRGGBB，留空=跟随配色）")
+        val dayRow = colorRow("日间覆盖色（留空=跟随配色）")
         nodeFields["日色"] = dayRow.second
         props.addView(dayRow.first)
         val nightRow = colorRow("夜间覆盖色（留空=跟随配色）")
         nodeFields["夜色"] = nightRow.second
         props.addView(nightRow.first)
-        val condEt = field("显示条件：留空=总显示；可填 day/night/navigating/cruise，用+组合")
-        nodeFields["条件"] = condEt
-        props.addView(condEt)
+        // 显示条件改可视化开关（白天/夜间/导航中/巡航中，可多选，全不选=总显示），不再手输英文
+        props.addView(TextView(this).apply {
+            text = "显示条件（可多选，全不选=总显示）"
+            textSize = 11f
+            setTextColor(android.graphics.Color.parseColor("#565D68"))
+        })
+        val condRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chips = LinkedHashMap<String, TextView>()
+        for ((term, label) in condTerms) {
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+                setOnClickListener { toggleCondition(term) }
+            }
+            condRow.addView(
+                chip,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(2)
+                }
+            )
+            chips[term] = chip
+        }
+        condButtons = chips
+        props.addView(condRow)
         visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         props.addView(visibleCheck)
@@ -337,7 +383,6 @@ class ThemeStudioActivity : Activity() {
                 props.addView(row.first)
             }
         }
-        for (et in paletteFields.values) props.addView(et)
         props.addView(Button(this).apply {
             text = "应用配色"
             textSize = 11f
@@ -352,12 +397,61 @@ class ThemeStudioActivity : Activity() {
             )
         }
         props.addView(layoutSpinner)
-        displayFields = linkedMapOf(
-            "scale" to field("缩放 0.5..2.0", "1.0"),
-            "brightness" to field("亮度 20..100", "100"),
-            "accentIndex" to field("强调色 -1..12", "-1"),
-        )
-        for (et in displayFields.values) props.addView(et)
+        // 缩放/亮度改滑杆（松手即生效），强调色改中文下拉
+        fun sliderRow(label: String): Triple<LinearLayout, SeekBar, TextView> {
+            val value = TextView(this).apply {
+                textSize = 11f
+                setTextColor(android.graphics.Color.parseColor("#565D68"))
+                setPadding(dp(4), 0, 0, 0)
+            }
+            val seek = SeekBar(this)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(this@ThemeStudioActivity).apply {
+                        text = label
+                        textSize = 12f
+                        setTextColor(android.graphics.Color.parseColor("#565D68"))
+                    },
+                    LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+                addView(seek, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(value, LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            return Triple(row, seek, value)
+        }
+        val (scaleRow, scaleSeekView, scaleValue) = sliderRow("缩放")
+        val (brightRow, brightSeekView, brightValue) = sliderRow("亮度")
+        scaleSeek = scaleSeekView
+        scaleValueText = scaleValue
+        brightnessSeek = brightSeekView
+        brightnessValueText = brightValue
+        scaleSeek.max = 15
+        brightnessSeek.max = 80
+        props.addView(scaleRow)
+        props.addView(brightRow)
+        accentDisplaySpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                BuiltinThemes.ACCENT_LABELS,
+            )
+        }
+        props.addView(accentDisplaySpinner)
+        scaleSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                scaleValueText.text = String.format(Locale.US, "%.1f", 0.5f + progress * 0.1f)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar?) { applyDisplayPanel() }
+        })
+        brightnessSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                brightnessValueText.text = (20 + progress).toString()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar?) { applyDisplayPanel() }
+        })
         displayChecks = linkedMapOf(
             "mirror" to CheckBox(this).apply { text = "镜像"; textSize = 12f },
             "rotation180" to CheckBox(this).apply { text = "旋转 180°"; textSize = 12f },
@@ -638,14 +732,23 @@ class ThemeStudioActivity : Activity() {
         nodeFields["字号"]?.setText(node?.textSize?.roundToInt()?.toString().orEmpty())
         nodeFields["日色"]?.setText(node?.colorDay.orEmpty())
         nodeFields["夜色"]?.setText(node?.colorNight.orEmpty())
-        nodeFields["条件"]?.setText(node?.condition.orEmpty())
+        val activeTerms = node?.condition?.split('+')?.map { it.trim() }?.toSet().orEmpty()
+        for ((term, chip) in condButtons) {
+            val on = term in activeTerms
+            chip.setTextColor(android.graphics.Color.parseColor(if (on) "#FFFFFF" else "#565D68"))
+            chip.setBackgroundColor(android.graphics.Color.parseColor(if (on) "#3D6EFF" else "#ECEFF5"))
+        }
         visibleCheck.isChecked = node?.visible ?: true
         lockedCheck.isChecked = node?.locked ?: false
         loadPalettePanel()
         layoutSpinner.setSelection(HudLayout.entries.indexOf(state.draft.layout).coerceAtLeast(0))
-        displayFields["scale"]?.setText(state.draft.scale.toString())
-        displayFields["brightness"]?.setText(state.draft.brightness.toString())
-        displayFields["accentIndex"]?.setText(state.draft.accentIndex.toString())
+        scaleSeek.progress = ((state.draft.scale - 0.5f) * 10f).roundToInt().coerceIn(0, 15)
+        scaleValueText.text = String.format(Locale.US, "%.1f", state.draft.scale)
+        brightnessSeek.progress = (state.draft.brightness - 20).coerceIn(0, 80)
+        brightnessValueText.text = state.draft.brightness.toString()
+        accentDisplaySpinner.setSelection(
+            (state.draft.accentIndex + 1).coerceIn(0, BuiltinThemes.ACCENT_LABELS.lastIndex)
+        )
         displayChecks["mirror"]?.isChecked = state.draft.mirror
         displayChecks["rotation180"]?.isChecked = state.draft.rotation180
         displayChecks["showTmc"]?.isChecked = state.draft.showTmc
@@ -684,7 +787,7 @@ class ThemeStudioActivity : Activity() {
             textSize = num("字号", current.textSize, 0f, 60f),
             colorDay = nodeFields["日色"]?.text?.toString()?.trim().orEmpty(),
             colorNight = nodeFields["夜色"]?.text?.toString()?.trim().orEmpty(),
-            condition = nodeFields["条件"]?.text?.toString()?.trim().orEmpty(),
+            condition = current.condition,
             visible = visibleCheck.isChecked,
             locked = lockedCheck.isChecked,
         )
@@ -716,9 +819,9 @@ class ThemeStudioActivity : Activity() {
         if (updatingProps) return
         val next = state.draft.copy(
             layout = HudLayout.entries[layoutSpinner.selectedItemPosition.coerceIn(0, HudLayout.entries.lastIndex)],
-            scale = numField("scale", state.draft.scale, 0.5f, 2f),
-            brightness = numField("brightness", state.draft.brightness.toFloat(), 20f, 100f).toInt(),
-            accentIndex = numField("accentIndex", state.draft.accentIndex.toFloat(), -1f, BuiltinThemes.ACCENTS.lastIndex.toFloat()).toInt(),
+            scale = 0.5f + scaleSeek.progress * 0.1f,
+            brightness = 20 + brightnessSeek.progress,
+            accentIndex = accentDisplaySpinner.selectedItemPosition - 1,
             mirror = displayChecks["mirror"]?.isChecked ?: false,
             rotation180 = displayChecks["rotation180"]?.isChecked ?: false,
             showTmc = displayChecks["showTmc"]?.isChecked ?: true,
@@ -730,11 +833,22 @@ class ThemeStudioActivity : Activity() {
         say("显示设置已更新到草稿")
     }
 
+    /** 显示条件 chip 开关：按 '+' 组合写入节点 condition；全部关闭=总显示。 */
+    private fun toggleCondition(term: String) {
+        val node = state.selectedNode ?: run { say("先选中一个节点"); return }
+        val terms = node.condition.split('+').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+        if (!terms.remove(term)) terms.add(term)
+        val next = (condTerms.keys.filter { it in terms } + terms.filter { it !in condTerms }).joinToString("+")
+        if (state.editNode(node.id) { it.copy(condition = next) }) {
+            renderAll()
+            val label = if (next.isEmpty()) "总显示" else condTerms.keys.filter { it in terms }
+                .joinToString(" + ") { condTerms[it] ?: it }
+            say("显示条件：$label")
+        }
+    }
+
     private fun num(key: String, fallback: Float, min: Float, max: Float): Float =
         nodeFields[key]?.text?.toString()?.toFloatOrNull()?.coerceIn(min, max) ?: fallback
-
-    private fun numField(key: String, fallback: Float, min: Float, max: Float): Float =
-        displayFields[key]?.text?.toString()?.toFloatOrNull()?.coerceIn(min, max) ?: fallback
 
     override fun onPause() {
         super.onPause()
