@@ -158,8 +158,8 @@ class ThemeStudioActivity : Activity() {
         "guide" to "引导色（箭头/转弯/导航主线）",
         "danger" to "警示色（超速/急弯提醒）",
         "camera" to "测速摄像头提示",
-        "ribbon" to "路况条底色",
-        "ribbonActive" to "路况条高亮段",
+        "ribbon" to "路况条/地面光毯底色",
+        "ribbonActive" to "路况条/推荐车道高亮色",
         "background" to "画布背景",
         "surface" to "卡片底色",
         "muted" to "弱化文字（刻度/间隔）",
@@ -179,6 +179,7 @@ class ThemeStudioActivity : Activity() {
         "EXIT_SIGN" -> "高速出口牌"
         "TURN_PROGRESS" -> "转弯进度"
         "ROUTE_INFO" -> "路线信息"
+        "GROUND_RIBBON" -> "地面光毯"
         else -> id
     }
 

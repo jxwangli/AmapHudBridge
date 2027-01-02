@@ -145,7 +145,7 @@ class HudCanvasView @JvmOverloads constructor(
         if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
 
         // 3) 下层贴地 AR 光毯 / TMC 路况条
-        if (!minimal) drawGroundRibbon(c, s, navigating, pal)
+        if (!minimal) drawGroundRibbon(c, s, night, navigating, pal)
         if (!minimal && theme.showTmc && frame.tmcSegments.isNotEmpty()) drawTmcBar(c, s, night, pal)
     }
 
@@ -415,19 +415,24 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     /** 贴地 AR 光毯：青绿半透明透视路面 + 车道虚线 + 白色大箭头 / 本车三角。 */
-    private fun drawGroundRibbon(c: Canvas, s: Float, navigating: Boolean, pal: HudPalette) {
+    private fun drawGroundRibbon(c: Canvas, s: Float, night: Boolean, navigating: Boolean, pal: HudPalette) {
+        // 节点化：位置/宽窄由 GROUND_RIBBON 节点推导，默认比例与历史硬编码一致
+        val gRect = nodeFor("GROUND_RIBBON", night, navigating)?.let { worldRectOf(it) }
+        val gy = gRect?.y ?: 92f
+        val gw = gRect?.width ?: 176f
+        val gh = gRect?.height ?: 28f
         val glyph = HudTurnGlyph.fromIcon(frame.turnIcon, frame.roundAboutNum)
         val bend = when (glyph) {
             HudTurnGlyph.LEFT, HudTurnGlyph.SHARP_LEFT, HudTurnGlyph.SLIGHT_LEFT -> -10f * s
             HudTurnGlyph.RIGHT, HudTurnGlyph.SHARP_RIGHT, HudTurnGlyph.SLIGHT_RIGHT -> 10f * s
             else -> 0f
         }
-        val topY = 92f * s
-        val botY = 120f * s
+        val topY = gy * s
+        val botY = (gy + gh) * s
         val lanes = frame.laneIcons.size.coerceIn(1, 5)
-        val topHalf = 18f * s
-        val botHalf = 44f * s
-        val cx = 120f * s
+        val topHalf = gw * 0.1023f * s
+        val botHalf = gw * 0.25f * s
+        val cx = ((gRect?.x ?: 32f) + gw / 2f) * s
 
         fillPaint.color = parse(pal.ribbon)
         path.reset()

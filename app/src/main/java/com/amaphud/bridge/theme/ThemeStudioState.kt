@@ -125,6 +125,7 @@ class ThemeStudioState(initial: ThemeSpec) {
             "TMC_BAR" -> 100f to 8f
             "TURN_PROGRESS" -> 80f to 10f
             "ROUTE_INFO" -> 80f to 24f
+            "GROUND_RIBBON" -> 176f to 28f
             else -> 40f to 20f
         }
         val (lx, ly) = if (cleanParent.isNotEmpty()) 0f to 0f else 12f to 12f
