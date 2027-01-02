@@ -1,6 +1,7 @@
 package com.amaphud.bridge.hud
 
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -49,4 +50,27 @@ object GraphicMetrics {
     fun lightStrokeScale(width: Float, height: Float, count: Int): Float =
         minOf(lightScale(width, height), lightRingRadius(width, height, count) / 7f)
             .coerceAtLeast(0.35f)
+
+    /** 转向箭头横纵缩放基准：宽高独立驱动，图形严格落在节点框内。 */
+    fun arrowUnitX(width: Float): Float = width / 100f
+    fun arrowUnitY(height: Float): Float = height / 100f
+    fun arrowStroke(width: Float, height: Float): Float = min(width, height) * 0.18f
+
+    /** 车道箭头尺寸：受格宽与框高双重约束，不重叠、不溢出；默认 94×24/3 车道得 12。 */
+    fun laneArrowSize(width: Float, height: Float, count: Int): Float =
+        min(laneCell(width, count) * (2f / 3f), height * 0.90f)
+
+    /** 车道箭头线与下划线宽度，随箭头尺寸等比缩放。 */
+    fun laneArrowStroke(arrowSize: Float): Float = arrowSize * 0.175f
+    fun laneUnderlineHalf(arrowSize: Float, cell: Float): Float =
+        min(arrowSize * (5f / 12f), cell * 0.42f)
+
+    /** 徽标（限速牌/单灯事件）内切半轴：方形时为正圆，任意宽高均不溢出节点框。 */
+    fun badgeRadiusX(width: Float, height: Float): Float = width / 2f
+    fun badgeRadiusY(width: Float, height: Float): Float = height / 2f
+    fun badgeStroke(width: Float, height: Float): Float = min(width, height) / 2f * (3.2f / 15f)
+
+    /** 出口牌字号：受牌高约束，避免缩小节点后文字溢出上下边界。 */
+    fun exitFontSize(rectHeight: Float, textSize: Float): Float =
+        min(textSize, rectHeight * 0.85f).coerceAtLeast(1f)
 }

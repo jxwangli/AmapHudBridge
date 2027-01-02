@@ -85,4 +85,43 @@ class GraphicMetricsTest {
         assertEquals(1f, GraphicMetrics.lightStrokeScale(57f, 30f, 2), 0.001f)
         assertEquals(1f, GraphicMetrics.lightStrokeScale(57f, 30f, 3), 0.001f)
     }
+
+    @Test
+    fun 转向箭头与徽标几何严格不溢出节点框() {
+        assertEquals(0.30f, GraphicMetrics.arrowUnitX(30f), 0.001f)
+        assertEquals(0.30f, GraphicMetrics.arrowUnitY(30f), 0.001f)
+        assertEquals(5.4f, GraphicMetrics.arrowStroke(30f, 30f), 0.001f)
+        assertEquals(15f, GraphicMetrics.badgeRadiusX(30f, 60f), 0.001f)
+        assertEquals(30f, GraphicMetrics.badgeRadiusY(30f, 60f), 0.001f)
+        assertEquals(3.2f, GraphicMetrics.badgeStroke(30f, 30f), 0.001f)
+        for (w in listOf(4f, 30f, 57f, 114f, 240f)) {
+            for (h in listOf(4f, 12f, 30f, 60f, 120f)) {
+                assertTrue(GraphicMetrics.arrowUnitX(w) * 44f <= w / 2f + 0.001f)
+                assertTrue(GraphicMetrics.arrowUnitY(h) * 48f <= h / 2f + 0.001f)
+                assertTrue(GraphicMetrics.badgeRadiusX(w, h) <= w / 2f + 0.001f)
+                assertTrue(GraphicMetrics.badgeRadiusY(w, h) <= h / 2f + 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun 车道箭头与出口牌字号受格宽框高约束() {
+        assertEquals(12f, GraphicMetrics.laneArrowSize(94f, 24f, 3), 0.001f)
+        assertEquals(2.1f, GraphicMetrics.laneArrowStroke(12f), 0.001f)
+        assertEquals(5f, GraphicMetrics.laneUnderlineHalf(12f, 18f), 0.001f)
+        for (count in 1..5) {
+            for (w in listOf(4f, 94f, 188f, 240f)) {
+                for (h in listOf(4f, 24f, 48f, 120f)) {
+                    val cell = GraphicMetrics.laneCell(w, count)
+                    val size = GraphicMetrics.laneArrowSize(w, h, count)
+                    assertTrue("size=$size cell=$cell", size <= cell * (2f / 3f) + 0.001f)
+                    assertTrue("size=$size h=$h", size <= h * 0.90f + 0.001f)
+                    assertTrue(GraphicMetrics.laneUnderlineHalf(size, cell) <= cell * 0.42f + 0.001f)
+                }
+            }
+        }
+        assertEquals(9f, GraphicMetrics.exitFontSize(12f, 9f), 0.001f)
+        assertTrue(GraphicMetrics.exitFontSize(4f, 9f) < 4f)
+        assertEquals(1f, GraphicMetrics.exitFontSize(4f, 0f), 0.001f)
+    }
 }
