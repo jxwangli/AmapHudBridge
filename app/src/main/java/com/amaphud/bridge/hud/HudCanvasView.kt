@@ -352,7 +352,8 @@ class HudCanvasView @JvmOverloads constructor(
             return
         }
         val alert = pinnedAlert ?: return
-        val lrect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val lightNode = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)
+        val lrect = lightNode?.let { worldRectOf(it) }
         val lx = lrect?.x ?: 153f
         val ly = lrect?.y ?: 51f
         val lw = lrect?.width ?: 57f
@@ -391,8 +392,8 @@ class HudCanvasView @JvmOverloads constructor(
             val iconInset = 3.6f * k * s
             box.set(cx - rx + iconInset, cy - ry + iconInset, cx + rx - iconInset, cy + ry - iconInset)
             c.drawOval(box, fillPaint)
-            val iconBase = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)
-                ?.textSize?.takeIf { it > 0f } ?: (19f * k)
+            val iconBase = lightNode?.textSize?.takeIf { it > 0f }
+                ?: (19f * GraphicMetrics.lightTextScale(k, lightNode?.ringOnly == true))
             val iconFs = GraphicMetrics.badgeIconFontSize(lw, lh, k, iconBase) * s
             paint.color = parse(pal.background)
             paint.textSize = iconFs
@@ -410,14 +411,17 @@ class HudCanvasView @JvmOverloads constructor(
     /** 巡航多方向红绿灯：按方向（左/直/右/掉头）排列圆标 + 倒计时。区域由 TRAFFIC_LIGHT 节点控制。 */
     private fun drawMultiDirectionLights(c: Canvas, s: Float, night: Boolean, pal: HudPalette) {
         val count = frame.lightItems.size.coerceAtMost(4)
-        val rect = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.let { worldRectOf(it) }
+        val node = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)
+        val rect = node?.let { worldRectOf(it) }
         val rx = rect?.x ?: 153f
         val ry = rect?.y ?: 51f
         val rw = rect?.width ?: 57f
         val rh = rect?.height ?: 30f
+        val ringOnly = node?.ringOnly == true
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
         val k = GraphicMetrics.lightStrokeScale(rw, rh, count)
+        val textK = GraphicMetrics.lightTextScale(k, ringOnly)
         // 圆环横向/纵向独立驱动：调宽只放大横向、调高只放大纵向，任一维度都可看见变化
         val ringRxDesign = GraphicMetrics.lightRingRadiusX(rw, count)
         val ringRyDesign = GraphicMetrics.lightRingRadiusY(rh, count)
@@ -425,12 +429,12 @@ class HudCanvasView @JvmOverloads constructor(
         val ringRx = ringRxDesign * s
         val ringRy = ringRyDesign * s
         val numY = (ry + rh * 0.95f) * s
-        // 节点字号可整体调大，但方向符不超过圆环、倒计时不压圆环也不挤入相邻灯格
-        val nodeFs = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.textSize?.takeIf { it > 0f }
-        val glyphFs = GraphicMetrics.lightGlyphFontSize(nodeFs ?: (9f * k), ringMinDesign) * s
+        // 字号：默认随 k 放大；勾选「只缩圈不改字」后锁定基准并仍按几何封顶
+        val nodeFs = node?.textSize?.takeIf { it > 0f }
+        val glyphFs = GraphicMetrics.lightGlyphFontSize(nodeFs ?: (9f * textK), ringMinDesign) * s
         val maxDigits = (0 until count).maxOfOrNull { (frame.lightItems[it] % 1000).toString().length } ?: 1
         val secFs = GraphicMetrics.lightCountdownFontSize(
-            nodeFs ?: (11f * k), cell, maxDigits,
+            nodeFs ?: (11f * textK), cell, maxDigits,
             ringBottom = ry + rh * 0.40f + ringRyDesign,
             baseline = ry + rh * 0.95f,
         ) * s

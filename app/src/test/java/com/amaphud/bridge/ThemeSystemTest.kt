@@ -298,6 +298,22 @@ class ThemeSystemTest {
     }
 
     @Test
+    fun 红绿灯只缩圈不改字开关随主题往返且默认不写键() {
+        val off = ThemeNodeSpec("light", "TRAFFIC_LIGHT", 153f, 51f, 57f, 30f)
+        assertFalse(off.toJson().has("ringOnly"))
+        val on = off.copy(width = 114f, height = 60f, ringOnly = true)
+        assertTrue(on.toJson().optBoolean("ringOnly"))
+        val spec = ThemeSpec(id = "ring_only", nodes = listOf(on))
+        val decoded = ThemeSpec.fromCompactJson(spec.compactJson())!!
+        assertTrue(decoded.nodes.single().ringOnly)
+        assertEquals(114f, decoded.nodes.single().width, 0.01f)
+        val editable = ThemeSpec(id = "ring_only", nodes = listOf(on)).toEditableJson()
+        assertTrue(themeFromEditableJson(editable)!!.nodes.single().ringOnly)
+        val pack = ThemePackCodec.parse(ThemePackCodec.exportZip(spec))
+        assertTrue(pack.spec.nodes.single().ringOnly)
+    }
+
+    @Test
     fun V2主题包拒绝夜间变体非法节点树() {
         val entries = readZip(ThemePackCodec.exportZip(ThemeSpec(id = "variant_defense", nightPalette = HudPalette())))
         entries["variants/night.json"] = JSONObject()

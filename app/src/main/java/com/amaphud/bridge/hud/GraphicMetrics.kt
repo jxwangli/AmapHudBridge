@@ -54,6 +54,9 @@ object GraphicMetrics {
         return height * (base / 30f)
     }
 
+    /** 圆环文字缩放：勾选「只缩圈不改字」时文字保持基准字号不随节点尺寸放大；几何封顶仍生效。 */
+    fun lightTextScale(scale: Float, ringOnly: Boolean): Float = if (ringOnly) 1f else scale
+
     /** 多灯描边与文字缩放系数：随节点尺寸放大，但按圆环短半径封顶，防止符号溢出圆外。 */
     fun lightStrokeScale(width: Float, height: Float, count: Int): Float =
         minOf(

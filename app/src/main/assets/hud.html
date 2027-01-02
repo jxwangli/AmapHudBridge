@@ -110,7 +110,7 @@ button.pri{background:#12243B;border:1px solid #2E5C86;color:#7CBCE8}
 <div class="card">
 <div class="ct">节点编辑</div>
 <div class="row"><label>节点树</label><select id="eNode"></select></div>
-<div class="row"><label>组件</label><select id="eComp"></select><label><input type="checkbox" id="eVisible"> 可见</label><label><input type="checkbox" id="eLocked"> 锁定</label></div>
+<div class="row"><label>组件</label><select id="eComp"></select><label><input type="checkbox" id="eVisible"> 可见</label><label><input type="checkbox" id="eLocked"> 锁定</label><label id="eRingOnlyWrap" style="display:none"><input type="checkbox" id="eRingOnly"> 只缩圈不改字</label></div>
 <div class="row"><label>父节点</label><select id="eParent"></select></div>
 <div class="grid3">
 <div><label>X</label><input type="number" id="eX" value="8"></div>
@@ -332,18 +332,18 @@ function drawInner(c,f,t,P,night){
  });
  add(zOf('TRAFFIC_LIGHT'),()=>{
  const items=f.lightItems||[];
- const ln=nodeFor(t,'TRAFFIC_LIGHT',night,nav),lr=ln?worldOf(t,ln):null,lx=lr?lr.x:162,ly=lr?lr.y:51,lw=lr?lr.width:57,lh=lr?lr.height:30,lcx=lx+lw/2,lcy=ly+lh/2;
+ const ln=nodeFor(t,'TRAFFIC_LIGHT',night,nav),lr=ln?worldOf(t,ln):null,lx=lr?lr.x:162,ly=lr?lr.y:51,lw=lr?lr.width:57,lh=lr?lr.height:30,lcx=lx+lw/2,lcy=ly+lh/2,ringOnly=!!(ln&&ln.ringOnly);
  if(items.length>=2){const dirs=['•','←','↑','→','↩'],cnt=Math.min(4,items.length),cell=lw/cnt,rx=Math.min(cell*.42,9*lw/57),ry=lh*(Math.min((57/cnt)*.42,9)/30),rMin=Math.min(rx,ry),k=Math.max(.35,Math.min(Math.max(.35,Math.min(2.5,Math.max(lh/30,lw/57))),rMin/7)),cy=ly+lh*.4,ny=ly+lh*.95;
-  const glyphFs=Math.min(nodeSize(t,'TRAFFIC_LIGHT',9*k),rMin*1.3);
+  const glyphFs=Math.min(nodeSize(t,'TRAFFIC_LIGHT',ringOnly?9:9*k),rMin*1.3);
   const maxDigits=Math.max(1,...items.slice(0,cnt).map(v=>String(v%1000).length));
-  const secFs=Math.max(1,Math.min(nodeSize(t,'TRAFFIC_LIGHT',11*k),cell*.92/(.6*maxDigits),(ny-(cy+ry)+.5)/.72));
+  const secFs=Math.max(1,Math.min(nodeSize(t,'TRAFFIC_LIGHT',ringOnly?11:11*k),cell*.92/(.6*maxDigits),(ny-(cy+ry)+.5)/.72));
   for(let i=0;i<cnt;i++){const st=Math.floor(items[i]/1000),sec=items[i]%1000,dir=dirs[(f.lightDirs||[])[i]||0],col=nodeColor(t,'TRAFFIC_LIGHT',night,st===1?P.danger:st===3?P.camera:P.guide),cx=lx+(i+.5)*cell;
    c.fillStyle=P.surface;c.beginPath();c.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);c.fill();c.strokeStyle=col;c.lineWidth=1.8*k;c.beginPath();c.ellipse(cx,cy,Math.max(.5,rx-1.1*k),Math.max(.5,ry-1.1*k),0,0,Math.PI*2);c.stroke();c.fillStyle=col;c.textAlign='center';c.font='700 '+glyphFs+'px sans-serif';c.fillText(dir,cx,cy+glyphFs*.33);
    if(sec>0){c.font='700 '+secFs+'px sans-serif';c.fillText(String(sec),cx,ny);}}c.textAlign='left';}
  else if(pinnedAlert){const a=pinnedAlert,tone=nodeColor(t,'TRAFFIC_LIGHT',night,a.tone===2?P.danger:a.tone===1?P.camera:P.guide),lit=a.tone===2?0:a.tone===1?1:2,rx=lw/2,ry=lh/2,sr2=Math.min(rx,ry),cx=lx+rx,cy=lcy,k=Math.max(.35,Math.min(2.5,sr2/15));
   c.fillStyle=P.surface;c.beginPath();c.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);c.fill();c.strokeStyle=tone;c.lineWidth=2.6*k;c.beginPath();c.ellipse(cx,cy,Math.max(.5,rx-1.3*k),Math.max(.5,ry-1.3*k),0,0,Math.PI*2);c.stroke();
   if(a.icon===1){const ys=[cy-8.5*k,cy,cy+8.5*k],lc=[P.danger,P.camera,P.guide];for(let i=0;i<3;i++){c.fillStyle=i===lit?lc[i]:P.muted;c.beginPath();c.arc(cx,ys[i],i===lit?4.4*k:2.2*k,0,Math.PI*2);c.fill();}}
-  else{const iconFs=Math.max(1,Math.min(nodeSize(t,'TRAFFIC_LIGHT',19*k),(sr2-3.6*k)*2*.85));c.fillStyle=tone;c.beginPath();c.ellipse(cx,cy,Math.max(.5,rx-3.6*k),Math.max(.5,ry-3.6*k),0,0,Math.PI*2);c.fill();c.fillStyle=P.background;c.font='700 '+iconFs+'px sans-serif';c.textAlign='center';c.fillText(a.icon===2?'!':'●',cx,cy+iconFs*.368);c.textAlign='left';}
+  else{const iconFs=Math.max(1,Math.min(nodeSize(t,'TRAFFIC_LIGHT',ringOnly?19:19*k),(sr2-3.6*k)*2*.85));c.fillStyle=tone;c.beginPath();c.ellipse(cx,cy,Math.max(.5,rx-3.6*k),Math.max(.5,ry-3.6*k),0,0,Math.PI*2);c.fill();c.fillStyle=P.background;c.font='700 '+iconFs+'px sans-serif';c.textAlign='center';c.fillText(a.icon===2?'!':'●',cx,cy+iconFs*.368);c.textAlign='left';}
   c.fillStyle=tone;c.font='700 '+nodeSize(t,'TRAFFIC_LIGHT',21)+'px "Noto Sans CJK SC",sans-serif';c.fillText(fit(a.label,4),lx+lw+2,ly+lh*.78);}
  });
  add(zOf('GROUND_RIBBON'),()=>{
@@ -502,6 +502,7 @@ function loadEdNode(){
  const i=+$('eNode').value,rows=orderedEdNodes(),n=i>=0&&ed&&rows[i]?rows[i][0]:null;
  $('eComp').selectedIndex=Math.max(0,ECOMPS.indexOf(n?n.component:'GUIDE_ARROW'));
  $('eVisible').checked=n?n.visible!==false:true;$('eLocked').checked=!!(n&&n.locked);
+ $('eRingOnly').checked=!!(n&&n.ringOnly);$('eRingOnlyWrap').style.display=(n&&n.component==='TRAFFIC_LIGHT')?'':'none';
  const sel=$('eParent');sel.innerHTML='';
  const opt=document.createElement('option');opt.value='';opt.textContent='<根节点>';sel.appendChild(opt);
  for(const x of (ed?ed.nodes:[])){if(n&&x.id===n.id)continue;const o=document.createElement('option');o.value=x.id;o.textContent=x.id;sel.appendChild(o);}
@@ -529,7 +530,8 @@ function applyEdNode(){
  const node={id:old?old.id:newEdId(),component:ECOMPS[$('eComp').selectedIndex],parentId:parentId,
   transform:{x:+$('eX').value||0,y:+$('eY').value||0,width:Math.max(4,+$('eW').value||40),height:Math.max(4,+$('eH').value||24),anchor:+$('eAnchor').value||0},
   zIndex:+$('eZ').value||0,visible:$('eVisible').checked,locked:$('eLocked').checked,condition:getEdCond(),
-  colorDay:$('eCDay').value.trim(),colorNight:$('eCNight').value.trim(),textSize:+$('eTextSize').value||0};
+  colorDay:$('eCDay').value.trim(),colorNight:$('eCNight').value.trim(),textSize:+$('eTextSize').value||0,
+  ringOnly:ECOMPS[$('eComp').selectedIndex]==='TRAFFIC_LIGHT'&&$('eRingOnly').checked};
  if(old)ed.nodes[ed.nodes.indexOf(old)]=node;else if(ed.nodes.length<24)ed.nodes.push(node);
  renderEdNodes(old?rows.findIndex(([n])=>n.id===node.id):ed.nodes.length-1);
  updateEdHistory();previewDraft();
@@ -537,7 +539,7 @@ function applyEdNode(){
 function addEdNode(comp){if(!ed)return;if(ed.nodes.length>=24){$('msg').textContent='节点数已达上限';return;}
  pushEdHist();const rows=orderedEdNodes(),sel=+$('eNode').value,parent=sel>=0?rows[sel][0].id:'';
  const id=newEdId();ed.nodes.push({id,component:comp,parentId:parent,
-  transform:{x:12,y:12,width:40,height:20,anchor:0},zIndex:0,visible:true,locked:false,condition:'',colorDay:'',colorNight:'',textSize:0});
+  transform:{x:12,y:12,width:40,height:20,anchor:0},zIndex:0,visible:true,locked:false,condition:'',colorDay:'',colorNight:'',textSize:0,ringOnly:false});
  renderEdNodes(ed.nodes.length-1);updateEdHistory();previewDraft();}
 function dupEdNode(){if(!ed)return;const rows=orderedEdNodes(),i=+$('eNode').value;if(i<0||ed.nodes.length>=24)return;
  const src=rows[i][0];pushEdHist();const id=newEdId();
@@ -549,7 +551,7 @@ function delEdNode(){if(!ed)return;const rows=orderedEdNodes(),i=+$('eNode').val
  ed.nodes=ed.nodes.filter(n=>!doomed[n.id]);renderEdNodes(Math.max(0,i-1));updateEdHistory();previewDraft();}
 function markEdDirty(){if(!eDirty&&ed)eDirty=true;}
 for(const id of ['eX','eY','eW','eH','eAnchor','eZ','eTextSize','eCDay','eCNight'])$(id).oninput=markEdDirty;
-$('eComp').onchange=markEdDirty;$('eVisible').onchange=markEdDirty;$('eLocked').onchange=markEdDirty;$('eParent').onchange=markEdDirty;
+$('eComp').onchange=()=>{markEdDirty();$('eRingOnlyWrap').style.display=ECOMPS[$('eComp').selectedIndex]==='TRAFFIC_LIGHT'?'':'none';};$('eVisible').onchange=markEdDirty;$('eLocked').onchange=markEdDirty;$('eRingOnly').onchange=markEdDirty;$('eParent').onchange=markEdDirty;
 $('eNode').onchange=loadEdNode;$('ePal').onchange=renderEdColors;
 $('eApplyNode').onclick=()=>applyEdNode();
 $('eAddNode').onclick=()=>addEdNode('GUIDE_ARROW');

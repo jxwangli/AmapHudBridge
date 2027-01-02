@@ -67,6 +67,8 @@ data class ThemeNodeSpec(
     val parentId: String = "",
     /** 锁定节点仅限制工作室编辑，不影响实际渲染。 */
     val locked: Boolean = false,
+    /** 红绿灯专用「只缩圈不改字」：节点尺寸只缩放圆环，方向符/倒计时字号保持基准。 */
+    val ringOnly: Boolean = false,
 ) {
     fun colorFor(night: Boolean): String = if (night) colorNight.ifEmpty { colorDay } else colorDay
 
@@ -80,6 +82,7 @@ data class ThemeNodeSpec(
         .apply {
             if (parentId.isNotEmpty()) put("parentId", parentId)
             if (locked) put("locked", true)
+            if (ringOnly) put("ringOnly", true)
         }
 
     companion object {
@@ -292,6 +295,7 @@ data class ThemeSpec(
                             textSize = n.optDouble("textSize", 0.0).toFloat().coerceIn(0f, 60f),
                             parentId = n.optString("parentId", "").trim().take(40),
                             locked = n.optBoolean("locked", false),
+                            ringOnly = n.optBoolean("ringOnly", false),
                         )
                     )
                 }
@@ -432,6 +436,7 @@ private fun parseEditableNodes(arr: JSONArray?): List<ThemeNodeSpec> {
                 textSize = n.optDouble("textSize", 0.0).toFloat().coerceIn(0f, 60f),
                 parentId = n.optString("parentId", "").trim().take(40),
                 locked = n.optBoolean("locked", false),
+                ringOnly = n.optBoolean("ringOnly", false),
             )
         )
     }

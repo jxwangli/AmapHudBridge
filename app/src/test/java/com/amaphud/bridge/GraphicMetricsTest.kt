@@ -166,6 +166,51 @@ class GraphicMetricsTest {
     }
 
     @Test
+    fun 只缩圈不改字锁定字号基准且几何封顶仍生效() {
+        assertEquals(1f, GraphicMetrics.lightTextScale(1.8f, true), 0.001f)
+        assertEquals(1.8f, GraphicMetrics.lightTextScale(1.8f, false), 0.001f)
+        // 3 灯放大到 114×60：关=字号随 k 放大；开=方向符/倒计时维持默认 9/11
+        val w = 114f
+        val h = 60f
+        val count = 3
+        val k = GraphicMetrics.lightStrokeScale(w, h, count)
+        val ringMin = minOf(GraphicMetrics.lightRingRadiusX(w, count), GraphicMetrics.lightRingRadiusY(h, count))
+        val cell = w / count
+        val ringBottom = h * 0.40f + GraphicMetrics.lightRingRadiusY(h, count)
+        val baseline = h * 0.95f
+        val glyphOn = GraphicMetrics.lightGlyphFontSize(9f * GraphicMetrics.lightTextScale(k, true), ringMin)
+        val glyphOff = GraphicMetrics.lightGlyphFontSize(9f * GraphicMetrics.lightTextScale(k, false), ringMin)
+        assertEquals(9f, glyphOn, 0.001f)
+        assertTrue(glyphOff > glyphOn)
+        val secOn = GraphicMetrics.lightCountdownFontSize(
+            11f * GraphicMetrics.lightTextScale(k, true), cell, 2, ringBottom, baseline,
+        )
+        val secOff = GraphicMetrics.lightCountdownFontSize(
+            11f * GraphicMetrics.lightTextScale(k, false), cell, 2, ringBottom, baseline,
+        )
+        assertEquals(11f, secOn, 0.001f)
+        assertTrue(secOff > secOn)
+        // 单灯徽标：开=保持 19，关=随 k 放大；圆环变小仍封顶不溢出
+        val badgeK = (minOf(w, h) / 30f).coerceIn(0.35f, 2.5f)
+        assertEquals(
+            19f,
+            GraphicMetrics.badgeIconFontSize(w, h, badgeK, 19f * GraphicMetrics.lightTextScale(badgeK, true)),
+            0.001f,
+        )
+        val big = GraphicMetrics.badgeIconFontSize(w, h, badgeK, 19f * GraphicMetrics.lightTextScale(badgeK, false))
+        assertTrue(big > 19f)
+        for (ww in listOf(30f, 57f, 240f)) {
+            for (hh in listOf(20f, 30f, 120f)) {
+                val rk = GraphicMetrics.lightStrokeScale(ww, hh, 3)
+                val rm = minOf(GraphicMetrics.lightRingRadiusX(ww, 3), GraphicMetrics.lightRingRadiusY(hh, 3))
+                assertTrue(
+                    GraphicMetrics.lightGlyphFontSize(9f * GraphicMetrics.lightTextScale(rk, true), rm) <= rm * 1.3f + 0.001f,
+                )
+            }
+        }
+    }
+
+    @Test
     fun 红绿灯任意尺寸任意字号都不溢出() {
         for (count in 1..4) {
             for (w in listOf(30f, 57f, 75f, 120f, 240f)) {

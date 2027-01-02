@@ -55,6 +55,7 @@ class ThemeStudioActivity : Activity() {
     private lateinit var fontSizeHint: TextView
     private lateinit var visibleCheck: CheckBox
     private lateinit var lockedCheck: CheckBox
+    private lateinit var ringOnlyCheck: CheckBox
     private lateinit var paletteSpinner: Spinner
     private lateinit var paletteFields: LinkedHashMap<String, EditText>
     private lateinit var layoutSpinner: Spinner
@@ -354,8 +355,23 @@ class ThemeStudioActivity : Activity() {
         props.addView(condRow)
         visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
+        ringOnlyCheck = CheckBox(this).apply {
+            text = "只缩圈不改字（红绿灯：宽高只缩放圆环，方向符/倒计时字号不变）"
+            textSize = 12f
+            setTextColor(android.graphics.Color.parseColor("#17181C"))
+            visibility = android.view.View.GONE
+        }
         props.addView(visibleCheck)
         props.addView(lockedCheck)
+        props.addView(ringOnlyCheck)
+        // 仅红绿灯组件显示「只缩圈不改字」，切换组件时即时同步显隐
+        compSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                val show = ThemeNodeSpec.COMPONENTS.getOrNull(position) == "TRAFFIC_LIGHT"
+                ringOnlyCheck.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
         // 一键对齐：水平/垂直居中画布，或居中到父级容器（无父级时回退画布）
         val alignRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -769,6 +785,8 @@ class ThemeStudioActivity : Activity() {
         }
         visibleCheck.isChecked = node?.visible ?: true
         lockedCheck.isChecked = node?.locked ?: false
+        ringOnlyCheck.isChecked = node?.ringOnly == true
+        ringOnlyCheck.visibility = if (node?.component == "TRAFFIC_LIGHT") android.view.View.VISIBLE else android.view.View.GONE
         loadPalettePanel()
         layoutSpinner.setSelection(HudLayout.entries.indexOf(state.draft.layout).coerceAtLeast(0))
         scaleSeek.progress = ((state.draft.scale - 0.5f) * 10f).roundToInt().coerceIn(0, 15)
@@ -819,6 +837,7 @@ class ThemeStudioActivity : Activity() {
             condition = current.condition,
             visible = visibleCheck.isChecked,
             locked = lockedCheck.isChecked,
+            ringOnly = ringOnlyCheck.isChecked && comp == "TRAFFIC_LIGHT",
         )
         // Spinner 初始化/回填会异步回调一次，值未变化时静默返回，不误报校验失败
         if (updated == current && newName == state.draft.name) return

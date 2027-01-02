@@ -221,6 +221,7 @@ object ThemePackCodec {
                     textSize = obj.optDouble("textSize", 0.0).toFloat().coerceIn(0f, 96f),
                     parentId = obj.optString("parentId", "").trim().take(40),
                     locked = obj.optBoolean("locked", false),
+                    ringOnly = obj.optBoolean("ringOnly", false),
                 )
             )
         }
