@@ -399,8 +399,8 @@ class HudCanvasView @JvmOverloads constructor(
         val rh = rect?.height ?: 30f
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
-        val k = GraphicMetrics.lightScale(rw, rh)
-        val ringR = minOf(rh * 0.30f, cell * 0.42f) * k * s
+        val k = GraphicMetrics.lightStrokeScale(rw, rh, count)
+        val ringR = GraphicMetrics.lightRingRadius(rw, rh, count) * s
         val numY = (ry + rh * 0.95f) * s
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
@@ -418,7 +418,7 @@ class HudCanvasView @JvmOverloads constructor(
             c.drawCircle(cx, cy, ringR, fillPaint)
             strokePaint.color = tone
             strokePaint.strokeWidth = 1.8f * k * s
-            c.drawCircle(cx, cy, ringR - 1.1f * k * s, strokePaint)
+            c.drawCircle(cx, cy, maxOf(0.5f * s, ringR - 1.1f * k * s), strokePaint)
             val dirFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 9f * k, s)
             paint.color = tone
             paint.textSize = dirFs

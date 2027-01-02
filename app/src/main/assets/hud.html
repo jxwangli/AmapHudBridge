@@ -333,9 +333,9 @@ function drawInner(c,f,t,P,night){
  add(zOf('TRAFFIC_LIGHT'),()=>{
  const items=f.lightItems||[];
  const ln=nodeFor(t,'TRAFFIC_LIGHT',night,nav),lr=ln?worldOf(t,ln):null,lx=lr?lr.x:162,ly=lr?lr.y:51,lw=lr?lr.width:57,lh=lr?lr.height:30,lcx=lx+lw/2,lcy=ly+lh/2;
- if(items.length>=2){const dirs=['•','←','↑','→','↩'],cnt=Math.min(4,items.length),cell=lw/cnt,k=Math.max(.35,Math.min(2.5,Math.max(lh/30,lw/57))),rR=Math.min(lh*.30,cell*.42)*k,cy=ly+lh*.4,ny=ly+lh*.95;
+ if(items.length>=2){const dirs=['•','←','↑','→','↩'],cnt=Math.min(4,items.length),cell=lw/cnt,rR=Math.min(lh*.30,cell*.42),k=Math.max(.35,Math.min(Math.max(.35,Math.min(2.5,Math.max(lh/30,lw/57))),rR/7)),cy=ly+lh*.4,ny=ly+lh*.95;
   for(let i=0;i<cnt;i++){const st=Math.floor(items[i]/1000),sec=items[i]%1000,dir=dirs[(f.lightDirs||[])[i]||0],col=nodeColor(t,'TRAFFIC_LIGHT',night,st===1?P.danger:st===3?P.camera:P.guide),cx=lx+(i+.5)*cell;
-   c.fillStyle=P.surface;c.beginPath();c.arc(cx,cy,rR,0,Math.PI*2);c.fill();c.strokeStyle=col;c.lineWidth=1.8*k;c.stroke();c.fillStyle=col;c.textAlign='center';c.font='700 '+nodeSize(t,'TRAFFIC_LIGHT',9*k)+'px sans-serif';c.fillText(dir,cx,cy+nodeSize(t,'TRAFFIC_LIGHT',9*k)*.33);
+   c.fillStyle=P.surface;c.beginPath();c.arc(cx,cy,rR,0,Math.PI*2);c.fill();c.strokeStyle=col;c.lineWidth=1.8*k;c.beginPath();c.arc(cx,cy,Math.max(.5,rR-1.1*k),0,Math.PI*2);c.stroke();c.fillStyle=col;c.textAlign='center';c.font='700 '+nodeSize(t,'TRAFFIC_LIGHT',9*k)+'px sans-serif';c.fillText(dir,cx,cy+nodeSize(t,'TRAFFIC_LIGHT',9*k)*.33);
    if(sec>0){c.font='700 '+nodeSize(t,'TRAFFIC_LIGHT',11*k)+'px sans-serif';c.fillText(String(sec),cx,ny);}}c.textAlign='left';}
  else if(pinnedAlert){const a=pinnedAlert,tone=nodeColor(t,'TRAFFIC_LIGHT',night,a.tone===2?P.danger:a.tone===1?P.camera:P.guide),lit=a.tone===2?0:a.tone===1?1:2,cx=lx+Math.sqrt(lw*lh)/2,cy=lcy,r=Math.sqrt(lw*lh)/2,k=Math.max(.35,Math.min(2.5,Math.sqrt(lw*lh)/30));
   c.fillStyle=P.surface;c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.strokeStyle=tone;c.lineWidth=2.6*k;c.beginPath();c.arc(cx,cy,r-1.3*k,0,Math.PI*2);c.stroke();

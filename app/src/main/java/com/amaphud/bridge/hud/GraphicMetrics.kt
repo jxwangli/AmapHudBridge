@@ -38,4 +38,15 @@ object GraphicMetrics {
     /** 红绿灯缩放系数：宽或高任一增大都会放大灯圈与文字。 */
     fun lightScale(width: Float, height: Float): Float =
         max(height / 30f, width / 57f).coerceIn(0.35f, 2.5f)
+
+    /** 多灯圆环半径：严格受格宽与节点高度约束，绝不重叠或溢出节点框。 */
+    fun lightRingRadius(width: Float, height: Float, count: Int): Float {
+        val cell = width / count.coerceAtLeast(1)
+        return minOf(height * 0.30f, cell * 0.42f)
+    }
+
+    /** 多灯描边与文字缩放系数：随节点尺寸放大，但按圆环半径封顶，防止符号溢出圆外。 */
+    fun lightStrokeScale(width: Float, height: Float, count: Int): Float =
+        minOf(lightScale(width, height), lightRingRadius(width, height, count) / 7f)
+            .coerceAtLeast(0.35f)
 }

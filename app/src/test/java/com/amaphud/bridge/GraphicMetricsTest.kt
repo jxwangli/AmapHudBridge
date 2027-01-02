@@ -58,5 +58,31 @@ class GraphicMetricsTest {
         assertEquals(1f, GraphicMetrics.lightScale(57f, 30f), 0.001f)
         assertTrue(GraphicMetrics.lightScale(114f, 30f) > 1f)
         assertTrue(GraphicMetrics.lightScale(57f, 60f) > 1f)
+        for (count in 2..3) {
+            assertTrue(GraphicMetrics.lightStrokeScale(114f, 30f, count) > GraphicMetrics.lightStrokeScale(57f, 30f, count))
+            assertTrue(GraphicMetrics.lightStrokeScale(57f, 60f, count) > GraphicMetrics.lightStrokeScale(57f, 30f, count))
+        }
+        for (count in 1..4) {
+            assertTrue(GraphicMetrics.lightStrokeScale(114f, 30f, count) >= GraphicMetrics.lightStrokeScale(57f, 30f, count))
+            assertTrue(GraphicMetrics.lightStrokeScale(57f, 60f, count) >= GraphicMetrics.lightStrokeScale(57f, 30f, count))
+        }
+    }
+
+    @Test
+    fun 多灯圆环永不重叠且不溢出节点框() {
+        for (count in 1..4) {
+            for (w in listOf(4f, 30f, 57f, 96f, 114f, 240f)) {
+                for (h in listOf(4f, 20f, 30f, 48f, 60f, 120f)) {
+                    val r = GraphicMetrics.lightRingRadius(w, h, count)
+                    assertTrue("r=$r cell=${w / count}", 2f * r <= w / count + 0.001f)
+                    assertTrue("r=$r h=$h", r <= h * 0.30f + 0.001f)
+                }
+            }
+        }
+        // 默认基线保持 2 灯半径 9、3 灯半径 7.98
+        assertEquals(9f, GraphicMetrics.lightRingRadius(57f, 30f, 2), 0.001f)
+        assertEquals(7.98f, GraphicMetrics.lightRingRadius(57f, 30f, 3), 0.001f)
+        assertEquals(1f, GraphicMetrics.lightStrokeScale(57f, 30f, 2), 0.001f)
+        assertEquals(1f, GraphicMetrics.lightStrokeScale(57f, 30f, 3), 0.001f)
     }
 }
