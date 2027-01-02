@@ -1,5 +1,6 @@
 package com.amaphud.bridge
 
+import com.amaphud.bridge.hud.ThemeStudioTransform
 import com.amaphud.bridge.theme.BuiltinThemes
 import com.amaphud.bridge.theme.ThemeNodeSpec
 import com.amaphud.bridge.theme.ThemeNodeTree
@@ -154,5 +155,25 @@ class ThemeStudioStateTest {
         val json = base().toEditableJson().toString()
         assertFalse(json.contains("showRoadMap"))
         assertFalse(JSONObject(json).has("roads"))
+    }
+
+    @Test
+    fun 工作室坐标变换在缩放镜像旋转下往返一致() {
+        val pts = listOf(0f to 0f, 120f to 60f, 240f to 120f, 13f to 97f, 32f to 92f)
+        for (scale in listOf(0.5f, 1f, 1.4f, 2f)) {
+            for (mirror in listOf(false, true)) {
+                for (rot in listOf(false, true)) {
+                    for ((x, y) in pts) {
+                        val (sx, sy) = ThemeStudioTransform.toStage(x, y, scale, mirror, rot)
+                        val (bx, by) = ThemeStudioTransform.toContent(sx, sy, scale, mirror, rot)
+                        assertEquals(x, bx, 0.001f)
+                        assertEquals(y, by, 0.001f)
+                    }
+                }
+            }
+        }
+        val (sx, sy) = ThemeStudioTransform.toStage(10f, 20f, 1f, false, false)
+        assertEquals(10f, sx, 0.001f)
+        assertEquals(20f, sy, 0.001f)
     }
 }

@@ -72,6 +72,7 @@ class ThemeStudioActivity : Activity() {
     )
     private lateinit var displayChecks: Map<String, CheckBox>
     private var updatingProps = false
+    private var pendingExportBytes: ByteArray? = null
     /** 父节点下拉的真实 id 选项（显示为「中文名 · id」，提交时按下标映射回 id） */
     private var parentChoices: List<String> = listOf("")
 
@@ -596,11 +597,13 @@ class ThemeStudioActivity : Activity() {
         }
         findViewById<Button>(R.id.studioExport).setOnClickListener {
             runCatching {
-                val bytes = ThemePackCodec.exportZip(state.draft)
-                val out = File(getExternalFilesDir(null), "${state.draft.id}.wctheme.zip")
-                out.writeBytes(bytes)
-                Toast.makeText(this, "已导出 V2 包：${out.name}", Toast.LENGTH_SHORT).show()
-                say("V2 主题包已导出到 ${out.absolutePath}")
+                pendingExportBytes = ThemePackCodec.exportZip(state.draft)
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, "${state.draft.id}.wctheme.zip")
+                startActivityForResult(intent, REQ_EXPORT)
+                say("请选择 V2 主题包保存位置")
             }.onFailure { say("导出失败：${it.message}") }
         }
         findViewById<Button>(R.id.studioReset).setOnClickListener {
@@ -871,6 +874,20 @@ class ThemeStudioActivity : Activity() {
     private fun num(key: String, fallback: Float, min: Float, max: Float): Float =
         nodeFields[key]?.text?.toString()?.toFloatOrNull()?.coerceIn(min, max) ?: fallback
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_EXPORT) return
+        val bytes = pendingExportBytes ?: return
+        pendingExportBytes = null
+        if (resultCode != RESULT_OK) { say("已取消导出"); return }
+        val uri = data?.data ?: return
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入所选位置")
+            Toast.makeText(this, "V2 主题包已导出", Toast.LENGTH_SHORT).show()
+            say("V2 主题包已导出到所选文件")
+        }.onFailure { say("导出失败：${it.message}") }
+    }
+
     override fun onPause() {
         super.onPause()
         // 草稿自动保存，未点「应用」绝不影响线上主题
@@ -879,6 +896,7 @@ class ThemeStudioActivity : Activity() {
 
     companion object {
         const val EXTRA_THEME_ID = "theme_id"
+        const val REQ_EXPORT = 2001
 
         fun intent(context: android.content.Context, themeId: String? = null): Intent =
             Intent(context, ThemeStudioActivity::class.java).putExtra(EXTRA_THEME_ID, themeId)

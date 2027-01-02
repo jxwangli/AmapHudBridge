@@ -161,11 +161,24 @@ class HudCanvasView @JvmOverloads constructor(
 
         if (pill) drawPillBackdrop(c, s, pal)
 
+        fun zOf(vararg components: String): Int =
+            components.maxOfOrNull { nodeFor(it, night, navigating)?.zIndex ?: 0 } ?: 0
+
+        // 层序 Z 真正决定叠放：z 越大越晚绘制（越在上层）；默认全部为 0 时保持原三层带顺序
+        val layers = ArrayList<Pair<Int, () -> Unit>>()
         // 1) 上层引导
-        drawUpperGuidance(c, s, navigating, night, pal, minimal)
-        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) drawExitSign(c, s, night, pal)
-        if (navigating && frame.turnProgressPercent > 0 && !minimal) drawTurnProgress(c, s, night, navigating, pal)
-        if (navigating && !minimal) drawRouteInfo(c, s, night, navigating, pal)
+        layers += zOf("GUIDE_ARROW", "GUIDE_DISTANCE", "GUIDE_ROAD", "LANE_ARROWS") to {
+            drawUpperGuidance(c, s, navigating, night, pal, minimal)
+        }
+        if (!minimal && !pill && theme.showExit && frame.exitName.isNotEmpty()) {
+            layers += zOf("EXIT_SIGN") to { drawExitSign(c, s, night, pal) }
+        }
+        if (navigating && frame.turnProgressPercent > 0 && !minimal) {
+            layers += zOf("TURN_PROGRESS") to { drawTurnProgress(c, s, night, navigating, pal) }
+        }
+        if (navigating && !minimal) {
+            layers += zOf("ROUTE_INFO") to { drawRouteInfo(c, s, night, navigating, pal) }
+        }
 
         // 2) 中层核心仪表：限速 | 车速 | 灯态/事件（包围盒统一由节点 rect 推导，框即内容）
         val limitNode = nodeFor("SPEED_LIMIT", night, navigating)
@@ -173,20 +186,51 @@ class HudCanvasView @JvmOverloads constructor(
         val lcx = ((limitRect?.x ?: 11f) + (limitRect?.width ?: 30f) / 2f) * s
         val lcy = ((limitRect?.y ?: 51f) + (limitRect?.height ?: 30f) / 2f) * s
         val lr = (minOf(limitRect?.width ?: 30f, limitRect?.height ?: 30f) / 2f) * s
-        drawCompactSpeedLimit(
-            c, lcx, lcy, lr, frame.limitedSpeed, pal,
-            limitNode?.textSize?.takeIf { it > 0f }?.times(s) ?: 0f,
-        )
+        layers += zOf("SPEED_LIMIT") to {
+            drawCompactSpeedLimit(
+                c, lcx, lcy, lr, frame.limitedSpeed, pal,
+                limitNode?.textSize?.takeIf { it > 0f }?.times(s) ?: 0f,
+                nodeFor("SPEED_LIMIT", night, navigating)?.colorFor(night).orEmpty(),
+            )
+        }
         val speedRect = nodeFor("SPEED_VALUE", night, navigating)?.let { worldRectOf(it) }
         val speedSize = (nodeFor("SPEED_VALUE", night, navigating)?.textSize?.takeIf { it > 0f } ?: 38f) * s
         val scx = ((speedRect?.x ?: 82f) + (speedRect?.width ?: 76f) / 2f) * s
         val sbase = ((speedRect?.y ?: 44f) + (speedRect?.height ?: 44f) * 0.78f) * s
-        drawCompactSpeed(c, scx, sbase, speedSize, overspeed, night, pal)
-        if (!minimal || frame.lightStatus != 0) drawCompactLightOrEvent(c, s, night, pal)
+        layers += zOf("SPEED_VALUE") to { drawCompactSpeed(c, scx, sbase, speedSize, overspeed, night, pal) }
+        if (!minimal || frame.lightStatus != 0) {
+            layers += zOf("TRAFFIC_LIGHT") to { drawCompactLightOrEvent(c, s, night, pal) }
+        }
 
         // 3) 下层贴地 AR 光毯 / TMC 路况条
-        if (!minimal) drawGroundRibbon(c, s, night, navigating, pal)
-        if (!minimal && theme.showTmc && frame.tmcSegments.isNotEmpty()) drawTmcBar(c, s, night, pal)
+        if (!minimal) layers += zOf("GROUND_RIBBON") to { drawGroundRibbon(c, s, night, navigating, pal) }
+        if (!minimal && theme.showTmc && frame.tmcSegments.isNotEmpty()) {
+            layers += zOf("TMC_BAR") to { drawTmcBar(c, s, night, pal) }
+        }
+        // 「全数据」布局：底部增加一行道路 / 全程剩余 / ETA 状态栏（BAND 保持原三层带画面）
+        if (theme.layout == HudLayout.FULL && !minimal) {
+            layers += Int.MAX_VALUE to { drawFullFooter(c, s, night, pal, navigating) }
+        }
+        layers.sortBy { it.first }
+        for ((_, draw) in layers) draw()
+    }
+
+    /** 全数据布局额外的底部信息行，带半透明底条保证与贴地光毯叠放时可读。 */
+    private fun drawFullFooter(c: Canvas, s: Float, night: Boolean, pal: HudPalette, navigating: Boolean) {
+        val parts = buildList {
+            frame.road.takeIf { it.isNotEmpty() }?.let { add(it) }
+            if (frame.routeRemainDis > 0) add(formatDistance(frame.routeRemainDis))
+            frame.etaText.takeIf { it.isNotEmpty() }?.let { add(it) }
+            if (navigating && frame.exitName.isNotEmpty()) add("出口 ${frame.exitName}")
+        }
+        if (parts.isEmpty()) return
+        fillPaint.color = parse(pal.surface) and 0x00FFFFFF or 0xC0000000.toInt()
+        c.drawRect(0f, 111f * s, 240f * s, 120f * s, fillPaint)
+        paint.color = nodeColor("ROUTE_INFO", night, parse(pal.secondary))
+        paint.textSize = 8.5f * s
+        paint.textAlign = Paint.Align.CENTER
+        c.drawText(fit(parts.joinToString(" · "), 34), 120f * s, 117.5f * s, paint)
+        paint.textAlign = Paint.Align.LEFT
     }
 
     /** 上层：左转向箭头+距离+路名，右细线车道箭头排；巡航时左侧换为道路名。 */
@@ -240,45 +284,51 @@ class HudCanvasView @JvmOverloads constructor(
         val x0 = rx * s + rw * s - count * cell
         val cy = (ry + rh * 0.5f) * s
         val underlineY = (ry + rh * 0.92f) * s
+        // 箭头大小随节点高度与格宽等比缩放，调高/调宽节点即调大箭头
+        val scaleFactor = minOf(rh / 24f, cell / s / 18f).coerceIn(0.35f, 2.5f)
+        val arrowSize = 12f * scaleFactor * s
+        val arrowStroke = 2.1f * scaleFactor * s
         val advised = frame.laneAdvised.indexOf(true)
         for (i in 0 until count) {
             val cx = x0 + (i + 0.5f) * cell
             val active = i == advised
             val color = if (active) nodeColor("LANE_ARROWS", night, parse(pal.guide)) else parse(pal.secondary)
-            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, cy, 12f * s, color, 2.1f * s)
+            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, cy, arrowSize, color, arrowStroke)
             if (active) {
                 strokePaint.color = color
-                strokePaint.strokeWidth = 2.4f * s
+                strokePaint.strokeWidth = 2.4f * scaleFactor * s
                 path.reset()
-                path.moveTo(cx - 5f * s, underlineY)
-                path.lineTo(cx + 5f * s, underlineY)
+                path.moveTo(cx - 5f * scaleFactor * s, underlineY)
+                path.lineTo(cx + 5f * scaleFactor * s, underlineY)
                 c.drawPath(path, strokePaint)
             }
         }
     }
 
-    /** 红圈限速牌：白底红圈黑字；未指定字号时数字随圆圈大小自动适配。 */
+    /** 红圈限速牌：白底红圈黑字；未指定字号时数字随圆圈大小自动适配；节点覆盖色优先于危险红。 */
     private fun drawCompactSpeedLimit(
-        c: Canvas, cx: Float, cy: Float, r: Float, limit: Int, pal: HudPalette, sizeOverride: Float = 0f,
+        c: Canvas, cx: Float, cy: Float, r: Float, limit: Int, pal: HudPalette,
+        sizeOverride: Float = 0f, colorOverride: String = "",
     ) {
         if (limit <= 0) return
+        val accent = if (colorOverride.isEmpty()) null else parse(colorOverride)
         fillPaint.color = parse(pal.primary)
         c.drawCircle(cx, cy, r, fillPaint)
-        strokePaint.color = parse(pal.danger)
+        strokePaint.color = accent ?: parse(pal.danger)
         strokePaint.strokeWidth = 3.2f * (r / 15f)
         c.drawCircle(cx, cy, r - 1.5f * (r / 15f), strokePaint)
         val fs = if (sizeOverride > 0f) sizeOverride.coerceIn(6f, r * 1.7f) else r
-        paint.color = parse(pal.background)
+        paint.color = accent ?: parse(pal.background)
         paint.textSize = fs
         paint.textAlign = Paint.Align.CENTER
         c.drawText(limit.toString(), cx, cy + fs * 0.367f, paint)
         paint.textAlign = Paint.Align.LEFT
     }
 
-    /** 超大车速居中，超速转红。 */
+    /** 超大车速居中，超速转红；节点覆盖色优先。 */
     private fun drawCompactSpeed(c: Canvas, cx: Float, baseline: Float, size: Float, overspeed: Boolean, night: Boolean, pal: HudPalette) {
         if (frame.speedKmh <= 0) return
-        paint.color = if (overspeed) parse(pal.danger) else nodeColor("SPEED_VALUE", night, parse(pal.primary))
+        paint.color = nodeColor("SPEED_VALUE", night, if (overspeed) parse(pal.danger) else parse(pal.primary))
         paint.textSize = size
         paint.textAlign = Paint.Align.CENTER
         c.drawText(frame.speedKmh.toString(), cx, baseline, paint)
@@ -300,12 +350,13 @@ class HudCanvasView @JvmOverloads constructor(
         val r = minOf(lw, lh) / 2f * s
         val cx = (lx + r / s) * s
         val cy = (ly + lh / 2f) * s
-        val tone = toneColor(alert.tone, pal)
+        val k = (minOf(lw, lh) / 30f).coerceIn(0.35f, 2.5f)
+        val tone = nodeColor("TRAFFIC_LIGHT", night, toneColor(alert.tone, pal))
         fillPaint.color = parse(pal.surface)
         c.drawCircle(cx, cy, r, fillPaint)
         strokePaint.color = tone
-        strokePaint.strokeWidth = 2.6f * s
-        c.drawCircle(cx, cy, r - 1.3f * s, strokePaint)
+        strokePaint.strokeWidth = 2.6f * k * s
+        c.drawCircle(cx, cy, r - 1.3f * k * s, strokePaint)
 
         if (alert.icon == ICON_LIGHT) {
             val lit = when (alert.tone) {
@@ -313,17 +364,17 @@ class HudCanvasView @JvmOverloads constructor(
                 TONE_CAUTION -> 1
                 else -> 2
             }
-            val ys = floatArrayOf(cy - 8.5f * s, cy, cy + 8.5f * s)
+            val ys = floatArrayOf(cy - 8.5f * k * s, cy, cy + 8.5f * k * s)
             val lampColors = intArrayOf(parse(pal.danger), parse(pal.camera), parse(pal.guide))
             for (i in 0..2) {
                 val on = i == lit
                 fillPaint.color = if (on) lampColors[i] else parse(pal.muted)
-                c.drawCircle(cx, ys[i], if (on) 4.4f * s else 2.2f * s, fillPaint)
+                c.drawCircle(cx, ys[i], if (on) 4.4f * k * s else 2.2f * k * s, fillPaint)
             }
         } else {
             fillPaint.color = tone
-            c.drawCircle(cx, cy, r - 3.6f * s, fillPaint)
-            val iconFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 19f, s)
+            c.drawCircle(cx, cy, r - 3.6f * k * s, fillPaint)
+            val iconFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 19f * k, s)
             paint.color = parse(pal.background)
             paint.textSize = iconFs
             paint.textAlign = Paint.Align.CENTER
@@ -347,32 +398,33 @@ class HudCanvasView @JvmOverloads constructor(
         val rh = rect?.height ?: 30f
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
-        val ringR = minOf(7.5f, cell * 0.42f) * s
+        val ringR = minOf(rh * 0.30f, cell * 0.42f) * s
         val numY = (ry + rh * 0.95f) * s
+        val k = (rh / 30f).coerceIn(0.35f, 2.5f)
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
         for (i in 0 until count) {
             val encoded = frame.lightItems[i]
             val status = encoded / 1000
             val sec = encoded % 1000
             val dir = frame.lightDirs.getOrNull(i) ?: 0
-            val tone = when (status) {
+            val tone = nodeColor("TRAFFIC_LIGHT", night, when (status) {
                 1 -> parse(pal.danger)
                 3 -> parse(pal.camera)
                 else -> parse(pal.guide)
-            }
+            })
             val cx = (rx + (i + 0.5f) * cell) * s
             fillPaint.color = parse(pal.surface)
             c.drawCircle(cx, cy, ringR, fillPaint)
             strokePaint.color = tone
-            strokePaint.strokeWidth = 1.8f * s
-            c.drawCircle(cx, cy, ringR - 1.1f * s, strokePaint)
-            val dirFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 9f, s)
+            strokePaint.strokeWidth = 1.8f * k * s
+            c.drawCircle(cx, cy, ringR - 1.1f * k * s, strokePaint)
+            val dirFs = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 9f * k, s)
             paint.color = tone
             paint.textSize = dirFs
             paint.textAlign = Paint.Align.CENTER
             c.drawText(dirLabels[dir.coerceIn(0, 4)], cx, cy + dirFs * 0.33f, paint)
             if (sec > 0) {
-                paint.textSize = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 11f, s)
+                paint.textSize = fontSize("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING, 11f * k, s)
                 c.drawText(sec.toString(), cx, numY, paint)
             }
         }
@@ -442,13 +494,27 @@ class HudCanvasView @JvmOverloads constructor(
         val totalW = (tmcNode?.width ?: 224f) * s
         val barH = (tmcNode?.height?.takeIf { it > 0.5f } ?: 3.4f) * s
         val cell = totalW / segs.size
+        // 节点覆盖色驱动畅通/严重/事故色，未设置时保持原有 TMC 语义色表
+        val accent = tmcNode?.colorFor(night).orEmpty()
+        fun mix(a: Int, b: Int, t: Float): Int {
+            val ar = Color.red(a); val ag = Color.green(a); val ab = Color.blue(a)
+            val br = Color.red(b); val bg = Color.green(b); val bb = Color.blue(b)
+            return Color.rgb(
+                (ar + (br - ar) * t).roundToInt(),
+                (ag + (bg - ag) * t).roundToInt(),
+                (ab + (bb - ab) * t).roundToInt(),
+            )
+        }
+        val freeFlow = if (accent.isEmpty()) parse(if (night) "#FF2FB86F" else "#FF18A058") else parse(accent)
+        val severe = if (accent.isEmpty()) parse("#FFA8122B") else mix(parse(accent), parse(pal.danger), 0.7f)
+        val incident = if (accent.isEmpty()) parse(if (night) "#FF4CA8E8" else "#FF1C7ED6") else mix(parse(accent), parse(pal.secondary), 0.55f)
         val colors = intArrayOf(
             parse(pal.muted),
-            parse(if (night) "#FF2FB86F" else "#FF18A058"),
+            freeFlow,
             parse(pal.camera),
             parse(pal.danger),
-            parse("#FFA8122B"),
-            parse(if (night) "#FF4CA8E8" else "#FF1C7ED6"),
+            severe,
+            incident,
             parse(pal.guide),
             parse(pal.secondary),
         )
@@ -496,7 +562,7 @@ class HudCanvasView @JvmOverloads constructor(
         val botHalf = gw * 0.25f * s
         val cx = ((gRect?.x ?: 32f) + gw / 2f) * s
 
-        fillPaint.color = parse(pal.ribbon)
+        fillPaint.color = nodeColor("GROUND_RIBBON", night, parse(pal.ribbon))
         path.reset()
         path.moveTo(cx + bend - topHalf, topY)
         path.lineTo(cx + bend + topHalf, topY)
@@ -626,10 +692,15 @@ class HudCanvasView @JvmOverloads constructor(
         return true
     }
 
-    private fun nodeFor(component: String, night: Boolean, navigating: Boolean): ThemeNodeSpec? =
-        theme.nodes.firstOrNull {
-            it.component == component && nodeVisible(it) && conditionMatches(it.condition, night, navigating)
+    /** 同组件多节点时按层序 Z 取最上层节点，保证层序决定叠放与命中优先级。 */
+    private fun nodeFor(component: String, night: Boolean, navigating: Boolean): ThemeNodeSpec? {
+        var best: ThemeNodeSpec? = null
+        for (n in theme.nodes) {
+            if (n.component != component || !nodeVisible(n) || !conditionMatches(n.condition, night, navigating)) continue
+            if (best == null || n.zIndex > best.zIndex) best = n
         }
+        return best
+    }
 
     private fun nodePos(
         component: String, defaultX: Float, defaultY: Float, baselineRatio: Float = 0f,
