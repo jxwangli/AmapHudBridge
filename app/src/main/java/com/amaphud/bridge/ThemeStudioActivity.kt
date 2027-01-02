@@ -105,11 +105,43 @@ class ThemeStudioActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    /** 颜色输入行：左侧实时色块 + 右侧色值输入框（所见即所填，不再只看 #RRGGBB 符号） */
+    /** 图像编辑式选色：点色块弹预设色板，选完即写入；仍支持直接手输色值。 */
+    private fun showColorPicker(title: String, et: EditText) {
+        val names = presetColors.keys.toList()
+        val hexes = presetColors.values.toList()
+        val options = names.mapIndexed { i, name -> "■ $name（${hexes[i]}）" } + "跟随配色（清空覆盖值）"
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(options.toTypedArray()) { _, which ->
+                et.setText(if (which == names.size) "" else hexes[which])
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private val presetColors = linkedMapOf(
+        "白色" to "#FFFFFF",
+        "夜幕黑" to "#101216",
+        "深灰" to "#2A2E36",
+        "浅灰" to "#C9CFD8",
+        "品牌绿" to "#4CE8A8",
+        "深绿" to "#2FA97C",
+        "青色" to "#3DDCE0",
+        "品牌蓝" to "#3D6EFF",
+        "橙色" to "#FF9F43",
+        "红色" to "#FF5252",
+        "黄色" to "#FFD166",
+        "琥珀" to "#FFB300",
+        "紫色" to "#9B6DFF",
+        "粉色" to "#FF7AB2",
+    )
+
+    /** 颜色输入行：左侧可点色块（弹出预设色板）+ 右侧色值输入框 */
     private fun colorRow(label: String): Pair<LinearLayout, EditText> {
         val et = field(label)
         val swatch = View(this).apply {
             setBackgroundColor(android.graphics.Color.parseColor("#D8DCE4"))
+            setOnClickListener { showColorPicker(label, et) }
         }
         et.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -183,6 +215,46 @@ class ThemeStudioActivity : Activity() {
         else -> id
     }
 
+    /** 图像编辑式数字步进条：[标签] [-] 值 [+]，点按立即生效，也可直接输入。 */
+    private fun stepperRow(label: String, step: Int, min: Int, max: Int): Pair<LinearLayout, EditText> {
+        val et = field(label).apply {
+            hint = ""
+            gravity = android.view.Gravity.CENTER
+        }
+        fun bump(delta: Int) {
+            val v = (et.text.toString().toFloatOrNull()?.toInt() ?: return) + delta
+            et.setText(v.coerceIn(min, max).toString())
+            applyPropertyPanel(structural = false)
+        }
+        fun smallBtn(text: String, delta: Int) = Button(this).apply {
+            this.text = text
+            textSize = 13f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setOnClickListener { bump(delta) }
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(
+                TextView(this@ThemeStudioActivity).apply {
+                    this.text = label
+                    textSize = 12f
+                    setTextColor(android.graphics.Color.parseColor("#565D68"))
+                },
+                LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            addView(smallBtn("−", -step))
+            addView(
+                et,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            addView(smallBtn("+", step))
+        }
+        return row to et
+    }
+
     private fun buildPropertyPanel() {
         section("主题名称")
         nameEdit = field("主题名称")
@@ -199,11 +271,19 @@ class ThemeStudioActivity : Activity() {
         val parents = mutableListOf("<根节点>")
         parentSpinner = Spinner(this).apply { adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, parents) }
         props.addView(parentSpinner)
+        // 数字字段改步进条：点 +/- 立即生效；日/夜覆盖色走可点色板
+        val xRow = stepperRow("X 位置", 2, -40, 280)
+        val yRow = stepperRow("Y 位置", 2, -40, 160)
+        val wRow = stepperRow("宽度", 2, 4, 240)
+        val hRow = stepperRow("高度", 2, 4, 120)
+        val anchorRow = stepperRow("锚点", 1, 0, 8)
+        val zRow = stepperRow("层序", 1, -10, 10)
+        val tsRow = stepperRow("字号", 1, 0, 60)
         nodeFields = linkedMapOf(
-            "X" to field("X"), "Y" to field("Y"), "宽" to field("宽度"), "高" to field("高度"),
-            "锚点" to field("锚点 0..8"), "层序" to field("Z 层序"), "字号" to field("字号 0=默认"),
+            "X" to xRow.second, "Y" to yRow.second, "宽" to wRow.second, "高" to hRow.second,
+            "锚点" to anchorRow.second, "层序" to zRow.second, "字号" to tsRow.second,
         )
-        for (et in nodeFields.values) props.addView(et)
+        for (row in listOf(xRow, yRow, wRow, hRow, anchorRow, zRow, tsRow)) props.addView(row.first)
         val dayRow = colorRow("日间覆盖色（#RRGGBB / #AARRGGBB，留空=跟随配色）")
         nodeFields["日色"] = dayRow.second
         props.addView(dayRow.first)
@@ -532,13 +612,16 @@ class ThemeStudioActivity : Activity() {
         for ((key, et) in paletteFields) et.setText(json.optString(key))
     }
 
-    private fun applyPropertyPanel() {
+    /** structural=false 时只提交数值/颜色/条件等属性，绝不动组件与父节点（步进按钮用，防回填竞态误改层级）。 */
+    private fun applyPropertyPanel(structural: Boolean = true) {
         if (updatingProps) return
         val id = state.selectedId
         if (id.isEmpty()) return
         val current = state.selectedNode ?: return
-        val comp = ThemeNodeSpec.COMPONENTS[compSpinner.selectedItemPosition.coerceIn(0, ThemeNodeSpec.COMPONENTS.lastIndex)]
-        val parentId = parentChoices.getOrNull(parentSpinner.selectedItemPosition).orEmpty()
+        val comp = if (structural) {
+            ThemeNodeSpec.COMPONENTS[compSpinner.selectedItemPosition.coerceIn(0, ThemeNodeSpec.COMPONENTS.lastIndex)]
+        } else current.component
+        val parentId = if (structural) parentChoices.getOrNull(parentSpinner.selectedItemPosition).orEmpty() else current.parentId
         val newName = nameEdit.text.toString().trim().take(48).ifEmpty { state.draft.name }
         val updated = current.copy(
             component = comp,

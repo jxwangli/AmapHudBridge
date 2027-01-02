@@ -64,6 +64,21 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
     private var lastDesignX = 0f
     private var lastDesignY = 0f
 
+    // ---- 对齐吸附：拖动时贴齐画布中心/边缘与其它节点的边/中心，并显示参考线 ----
+    private var snapLineX: Float? = null
+    private var snapLineY: Float? = null
+    private val snapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+        color = Color.parseColor("#FFFF4C9E")
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f, 4f), 0f)
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        textSize = 12f
+        color = Color.parseColor("#FF3D6EFF")
+    }
+
     init {
         addView(hud)
         addView(overlay)
@@ -156,19 +171,67 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
         when (ev.action) {
             MotionEvent.ACTION_MOVE -> {
                 if (abs(deltaX) > 0.01f || abs(deltaY) > 0.01f) {
-                    if (dragCorner >= 0) onResize(dragId, dragCorner, deltaX, deltaY)
-                    else onMove(dragId, deltaX, deltaY)
+                    if (dragCorner >= 0) {
+                        snapLineX = null; snapLineY = null
+                        onResize(dragId, dragCorner, deltaX, deltaY)
+                    } else {
+                        val (sx, sy) = snappedDelta(dragId, deltaX, deltaY)
+                        onMove(dragId, sx, sy)
+                    }
+                    overlay.invalidate()
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragId = ""
                 dragCorner = -1
+                snapLineX = null
+                snapLineY = null
+                overlay.invalidate()
                 onGestureEnd()
                 return true
             }
         }
         return false
+    }
+
+    /** 吸附：节点左/中/右、上/中/下边接近参考线（画布中心/边缘、其它节点边/中心）3px 内时贴齐。 */
+    private fun snappedDelta(id: String, deltaX: Float, deltaY: Float): Pair<Float, Float> {
+        val r = ThemeNodeTree.worldRect(id, spec.nodes) ?: return deltaX to deltaY
+        val refsX = mutableListOf(0f, 120f, 240f)
+        val refsY = mutableListOf(0f, 60f, 120f)
+        for (n in spec.nodes) {
+            if (n.id == id || !n.visible) continue
+            val o = ThemeNodeTree.worldRect(n.id, spec.nodes) ?: continue
+            refsX += listOf(o.x, o.x + o.width, o.x + o.width / 2f)
+            refsY += listOf(o.y, o.y + o.height, o.y + o.height / 2f)
+        }
+        val tol = 3f
+        fun best(edge: Float, refs: List<Float>): Float? =
+            refs.minByOrNull { abs(it - edge) }?.takeIf { abs(it - edge) <= tol }
+        var sx = 0f
+        var refX: Float? = null
+        val lx = best(r.x + deltaX, refsX)
+        val cx = best(r.x + r.width / 2f + deltaX, refsX)
+        val rx = best(r.x + r.width + deltaX, refsX)
+        when {
+            lx != null -> { sx = lx - r.x; refX = lx }
+            cx != null -> { sx = cx - r.width / 2f; refX = cx }
+            rx != null -> { sx = rx - r.width; refX = rx }
+        }
+        var sy = 0f
+        var refY: Float? = null
+        val ty = best(r.y + deltaY, refsY)
+        val cy = best(r.y + r.height / 2f + deltaY, refsY)
+        val by = best(r.y + r.height + deltaY, refsY)
+        when {
+            ty != null -> { sy = ty - r.y; refY = ty }
+            cy != null -> { sy = cy - r.height / 2f; refY = cy }
+            by != null -> { sy = by - r.height; refY = by }
+        }
+        snapLineX = refX
+        snapLineY = refY
+        return (deltaX + sx) to (deltaY + sy)
     }
 
     private inner class Overlay(c: Context) : View(c) {
@@ -192,6 +255,14 @@ class ThemeStudioCanvasView @JvmOverloads constructor(
                 canvas.drawRect(hx - hs, hy - hs, hx + hs, hy + hs, handlePaint)
                 canvas.drawRect(hx - hs, hy - hs, hx + hs, hy + hs, handleStroke)
             }
+            // 对齐参考线
+            snapLineX?.let { canvas.drawLine(it * s, 0f, it * s, height.toFloat(), snapPaint) }
+            snapLineY?.let { canvas.drawLine(0f, it * s, width.toFloat(), it * s, snapPaint) }
+            // 选中节点的坐标/尺寸标注（图像编辑器式 HUD 信息）
+            canvas.drawText(
+                "${rect.x.toInt()},${rect.y.toInt()} · ${rect.width.toInt()}×${rect.height.toInt()}",
+                l, t - 4f, labelPaint,
+            )
         }
     }
 }
