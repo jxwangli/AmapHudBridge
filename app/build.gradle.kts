@@ -30,6 +30,16 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            // 正式签名证书随仓库提供（release/amaphud-release.jks），保证任何机器重出的包签名一致、可覆盖升级
+            storeFile = rootProject.file("release/amaphud-release.jks")
+            storePassword = "amaphud2026"
+            keyAlias = "amaphud"
+            keyPassword = "amaphud2026"
+        }
+    }
+
     buildTypes {
         release {
             // R8 压缩 + 资源收缩：full/disp5 双包共同瘦身
@@ -39,6 +49,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
