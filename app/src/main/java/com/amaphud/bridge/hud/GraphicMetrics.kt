@@ -40,16 +40,26 @@ object GraphicMetrics {
     fun lightScale(width: Float, height: Float): Float =
         max(height / 30f, width / 57f).coerceIn(0.35f, 2.5f)
 
-    /** 多灯圆环半径：严格受格宽与节点高度约束，绝不重叠或溢出节点框。 */
-    fun lightRingRadius(width: Float, height: Float, count: Int): Float {
-        val cell = width / count.coerceAtLeast(1)
-        return minOf(height * 0.30f, cell * 0.42f)
+    /** 多灯圆环横向半径：只随节点宽度（灯格）放大，受格宽 0.42 硬约束，永不重叠。默认 2灯9 / 3灯7.98 / 4灯5.985。 */
+    fun lightRingRadiusX(width: Float, count: Int): Float {
+        val n = count.coerceAtLeast(1)
+        val cell = width / n
+        return min(cell * 0.42f, 9f * width / 57f)
     }
 
-    /** 多灯描边与文字缩放系数：随节点尺寸放大，但按圆环半径封顶，防止符号溢出圆外。 */
+    /** 多灯圆环纵向半径：只随节点高度放大，默认高度下保持历史正圆半径（2灯9 / 3灯7.98 / 4灯5.985）。 */
+    fun lightRingRadiusY(height: Float, count: Int): Float {
+        val n = count.coerceAtLeast(1)
+        val base = min((57f / n) * 0.42f, 9f)
+        return height * (base / 30f)
+    }
+
+    /** 多灯描边与文字缩放系数：随节点尺寸放大，但按圆环短半径封顶，防止符号溢出圆外。 */
     fun lightStrokeScale(width: Float, height: Float, count: Int): Float =
-        minOf(lightScale(width, height), lightRingRadius(width, height, count) / 7f)
-            .coerceAtLeast(0.35f)
+        minOf(
+            lightScale(width, height),
+            min(lightRingRadiusX(width, count), lightRingRadiusY(height, count)) / 7f,
+        ).coerceAtLeast(0.35f)
 
     /** 圆内方向符字号：节点字号可整体调大，但受圆半径封顶，绝不溢出圆环。 */
     fun lightGlyphFontSize(base: Float, ringRadius: Float): Float =
@@ -69,12 +79,13 @@ object GraphicMetrics {
     fun arrowUnitY(height: Float): Float = height / 100f
     fun arrowStroke(width: Float, height: Float): Float = min(width, height) * 0.18f
 
-    /** 车道箭头尺寸：受格宽与框高双重约束，不重叠、不溢出；默认 94×24/3 车道得 12。 */
-    fun laneArrowSize(width: Float, height: Float, count: Int): Float =
-        min(laneCell(width, count) * (2f / 3f), height * 0.90f)
+    /** 车道箭头宽 / 高独立驱动：调宽只放大箭头横向，调高只放大箭头纵向，默认 94×24/3 车道均为 12。 */
+    fun laneArrowWidth(width: Float, count: Int): Float = laneCell(width, count) * (2f / 3f)
+    fun laneArrowHeight(height: Float): Float = height * 0.5f
 
-    /** 车道箭头线与下划线宽度，随箭头尺寸等比缩放。 */
-    fun laneArrowStroke(arrowSize: Float): Float = arrowSize * 0.175f
+    /** 车道箭头线与下划线宽度，随箭头宽高共同缩放（几何均值），默认 12×12 得 2.1。 */
+    fun laneArrowStroke(width: Float, height: Float): Float =
+        sqrt((width * height).coerceAtLeast(0f)) * 0.175f
     fun laneUnderlineHalf(arrowSize: Float, cell: Float): Float =
         min(arrowSize * (5f / 12f), cell * 0.42f)
 

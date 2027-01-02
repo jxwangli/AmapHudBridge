@@ -288,16 +288,17 @@ class HudCanvasView @JvmOverloads constructor(
         val x0 = rx * s + rw * s - count * cell
         val cy = (ry + rh * 0.5f) * s
         val underlineY = (ry + rh * 0.92f) * s
-        // 箭头尺寸受格宽与框高硬约束，不重叠、不溢出；默认 94×24 得 12
-        val arrowSize = GraphicMetrics.laneArrowSize(rw, rh, count) * s
-        val arrowStroke = GraphicMetrics.laneArrowStroke(arrowSize / s) * s
-        val underlineHalf = GraphicMetrics.laneUnderlineHalf(arrowSize / s, cellDesign) * s
+        // 箭头宽高独立驱动：调宽/调高任一维度都放大对应方向，且不重叠、不溢出框
+        val arrowW = GraphicMetrics.laneArrowWidth(rw, count) * s
+        val arrowH = GraphicMetrics.laneArrowHeight(rh) * s
+        val arrowStroke = GraphicMetrics.laneArrowStroke(arrowW / s, arrowH / s) * s
+        val underlineHalf = GraphicMetrics.laneUnderlineHalf(arrowW / s, cellDesign) * s
         val advised = frame.laneAdvised.indexOf(true)
         for (i in 0 until count) {
             val cx = x0 + (i + 0.5f) * cell
             val active = i == advised
             val color = if (active) nodeColor("LANE_ARROWS", night, parse(pal.guide)) else parse(pal.secondary)
-            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, cy, arrowSize, color, arrowStroke)
+            drawLaneArrow(c, HudTurnGlyph.fromIcon(frame.laneIcons[i]), cx, cy, arrowW, arrowH, color, arrowStroke)
             if (active) {
                 strokePaint.color = color
                 strokePaint.strokeWidth = arrowStroke * (2.4f / 2.1f)
@@ -417,16 +418,20 @@ class HudCanvasView @JvmOverloads constructor(
         val cell = rw / count
         val cy = (ry + rh * 0.40f) * s
         val k = GraphicMetrics.lightStrokeScale(rw, rh, count)
-        val ringRDesign = GraphicMetrics.lightRingRadius(rw, rh, count)
-        val ringR = ringRDesign * s
+        // 圆环横向/纵向独立驱动：调宽只放大横向、调高只放大纵向，任一维度都可看见变化
+        val ringRxDesign = GraphicMetrics.lightRingRadiusX(rw, count)
+        val ringRyDesign = GraphicMetrics.lightRingRadiusY(rh, count)
+        val ringMinDesign = minOf(ringRxDesign, ringRyDesign)
+        val ringRx = ringRxDesign * s
+        val ringRy = ringRyDesign * s
         val numY = (ry + rh * 0.95f) * s
         // 节点字号可整体调大，但方向符不超过圆环、倒计时不压圆环也不挤入相邻灯格
         val nodeFs = nodeFor("TRAFFIC_LIGHT", night, frame.mode == NavMode.NAVIGATING)?.textSize?.takeIf { it > 0f }
-        val glyphFs = GraphicMetrics.lightGlyphFontSize(nodeFs ?: (9f * k), ringRDesign) * s
+        val glyphFs = GraphicMetrics.lightGlyphFontSize(nodeFs ?: (9f * k), ringMinDesign) * s
         val maxDigits = (0 until count).maxOfOrNull { (frame.lightItems[it] % 1000).toString().length } ?: 1
         val secFs = GraphicMetrics.lightCountdownFontSize(
             nodeFs ?: (11f * k), cell, maxDigits,
-            ringBottom = ry + rh * 0.40f + ringRDesign,
+            ringBottom = ry + rh * 0.40f + ringRyDesign,
             baseline = ry + rh * 0.95f,
         ) * s
         val dirLabels = arrayOf("•", "←", "↑", "→", "↩")
@@ -442,10 +447,16 @@ class HudCanvasView @JvmOverloads constructor(
             })
             val cx = (rx + (i + 0.5f) * cell) * s
             fillPaint.color = parse(pal.surface)
-            c.drawCircle(cx, cy, ringR, fillPaint)
+            box.set(cx - ringRx, cy - ringRy, cx + ringRx, cy + ringRy)
+            c.drawOval(box, fillPaint)
             strokePaint.color = tone
             strokePaint.strokeWidth = 1.8f * k * s
-            c.drawCircle(cx, cy, maxOf(0.5f * s, ringR - 1.1f * k * s), strokePaint)
+            val inset = 1.1f * k * s
+            box.set(
+                cx - maxOf(0.5f * s, ringRx - inset), cy - maxOf(0.5f * s, ringRy - inset),
+                cx + maxOf(0.5f * s, ringRx - inset), cy + maxOf(0.5f * s, ringRy - inset),
+            )
+            c.drawOval(box, strokePaint)
             paint.color = tone
             paint.textSize = glyphFs
             paint.textAlign = Paint.Align.CENTER
@@ -857,55 +868,56 @@ class HudCanvasView @JvmOverloads constructor(
         c.drawPath(head, paint)
     }
 
-    /** 细线车道箭头（车道排使用，与真车细线条一致）。 */
+    /** 细线车道箭头（车道排使用，与真车细线条一致）；横向/纵向尺寸独立缩放。 */
     private fun drawLaneArrow(
-        c: Canvas, glyph: HudTurnGlyph, cx: Float, cy: Float, size: Float, color: Int, stroke: Float,
+        c: Canvas, glyph: HudTurnGlyph, cx: Float, cy: Float, sizeX: Float, sizeY: Float, color: Int, stroke: Float,
     ) {
-        val u = size / 100f
+        val ux = sizeX / 100f
+        val uy = sizeY / 100f
         strokePaint.color = color
         strokePaint.strokeWidth = stroke
         paint.color = color
         path.reset()
         when (glyph) {
             HudTurnGlyph.LEFT, HudTurnGlyph.SHARP_LEFT -> {
-                path.moveTo(cx + 18 * u, cy + 46 * u)
-                path.lineTo(cx + 18 * u, cy - 10 * u)
-                path.quadTo(cx + 18 * u, cy - 34 * u, cx - 8 * u, cy - 34 * u)
+                path.moveTo(cx + 18 * ux, cy + 46 * uy)
+                path.lineTo(cx + 18 * ux, cy - 10 * uy)
+                path.quadTo(cx + 18 * ux, cy - 34 * uy, cx - 8 * ux, cy - 34 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx - 36 * u, cy - 34 * u, Math.PI, stroke * 0.9f)
+                drawSolidHead(c, cx - 36 * ux, cy - 34 * uy, Math.PI, stroke * 0.9f)
             }
             HudTurnGlyph.RIGHT, HudTurnGlyph.SHARP_RIGHT -> {
-                path.moveTo(cx - 18 * u, cy + 46 * u)
-                path.lineTo(cx - 18 * u, cy - 10 * u)
-                path.quadTo(cx - 18 * u, cy - 34 * u, cx + 8 * u, cy - 34 * u)
+                path.moveTo(cx - 18 * ux, cy + 46 * uy)
+                path.lineTo(cx - 18 * ux, cy - 10 * uy)
+                path.quadTo(cx - 18 * ux, cy - 34 * uy, cx + 8 * ux, cy - 34 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx + 36 * u, cy - 34 * u, 0.0, stroke * 0.9f)
+                drawSolidHead(c, cx + 36 * ux, cy - 34 * uy, 0.0, stroke * 0.9f)
             }
             HudTurnGlyph.SLIGHT_LEFT, HudTurnGlyph.KEEP_LEFT -> {
-                path.moveTo(cx + 16 * u, cy + 46 * u)
-                path.lineTo(cx - 16 * u, cy - 28 * u)
+                path.moveTo(cx + 16 * ux, cy + 46 * uy)
+                path.lineTo(cx - 16 * ux, cy - 28 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx - 28 * u, cy - 40 * u, -Math.PI * 0.68, stroke * 0.9f)
+                drawSolidHead(c, cx - 28 * ux, cy - 40 * uy, -Math.PI * 0.68, stroke * 0.9f)
             }
             HudTurnGlyph.SLIGHT_RIGHT, HudTurnGlyph.KEEP_RIGHT -> {
-                path.moveTo(cx - 16 * u, cy + 46 * u)
-                path.lineTo(cx + 16 * u, cy - 28 * u)
+                path.moveTo(cx - 16 * ux, cy + 46 * uy)
+                path.lineTo(cx + 16 * ux, cy - 28 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx + 28 * u, cy - 40 * u, -Math.PI * 0.32, stroke * 0.9f)
+                drawSolidHead(c, cx + 28 * ux, cy - 40 * uy, -Math.PI * 0.32, stroke * 0.9f)
             }
             HudTurnGlyph.U_TURN_LEFT, HudTurnGlyph.U_TURN_RIGHT -> {
                 val dir = if (glyph == HudTurnGlyph.U_TURN_LEFT) -1f else 1f
-                path.moveTo(cx - 16 * dir * u, cy + 46 * u)
-                path.lineTo(cx - 16 * dir * u, cy - 8 * u)
-                path.quadTo(cx - 16 * dir * u, cy - 38 * u, cx + 20 * dir * u, cy - 34 * u)
+                path.moveTo(cx - 16 * dir * ux, cy + 46 * uy)
+                path.lineTo(cx - 16 * dir * ux, cy - 8 * uy)
+                path.quadTo(cx - 16 * dir * ux, cy - 38 * uy, cx + 20 * dir * ux, cy - 34 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx + 30 * dir * u, cy - 20 * u, dir * 0.9, stroke * 0.9f)
+                drawSolidHead(c, cx + 30 * dir * ux, cy - 20 * uy, dir * 0.9, stroke * 0.9f)
             }
             else -> {
-                path.moveTo(cx, cy + 46 * u)
-                path.lineTo(cx, cy - 30 * u)
+                path.moveTo(cx, cy + 46 * uy)
+                path.lineTo(cx, cy - 30 * uy)
                 c.drawPath(path, strokePaint)
-                drawSolidHead(c, cx, cy - 42 * u, -Math.PI / 2, stroke * 0.9f)
+                drawSolidHead(c, cx, cy - 42 * uy, -Math.PI / 2, stroke * 0.9f)
             }
         }
     }
