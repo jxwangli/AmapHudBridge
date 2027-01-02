@@ -114,9 +114,23 @@ class ThemeStudioState(initial: ThemeSpec) {
         val cleanParent = parentId.takeIf { it.isNotEmpty() && draft.nodes.any { n -> n.id == it } }.orEmpty()
         if (cleanParent.isNotEmpty() && ThemeNodeTree.depth(cleanParent, draft.nodes) >= ThemeNodeSpec.MAX_DEPTH) return null
         val id = uniqueId("node")
+        // 对齐 wuling 工作室规范：新子项从父级局部原点开始；各组件给合理默认尺寸
+        val (w, h) = when (comp) {
+            "GUIDE_ARROW", "TRAFFIC_LIGHT" -> 40f to 40f
+            "SPEED_LIMIT" -> 26f to 26f
+            "SPEED_VALUE" -> 60f to 28f
+            "GUIDE_DISTANCE", "EXIT_SIGN" -> 60f to 16f
+            "GUIDE_ROAD" -> 80f to 14f
+            "LANE_ARROWS" -> 60f to 12f
+            "TMC_BAR" -> 100f to 8f
+            "TURN_PROGRESS" -> 80f to 10f
+            "ROUTE_INFO" -> 80f to 24f
+            else -> 40f to 20f
+        }
+        val (lx, ly) = if (cleanParent.isNotEmpty()) 0f to 0f else 12f to 12f
         val node = ThemeNodeSpec(
             id = id, component = comp,
-            x = 12f, y = 12f, width = 40f, height = 20f,
+            x = lx, y = ly, width = w, height = h,
             parentId = cleanParent,
         )
         return if (mutate { it.copy(nodes = it.nodes + node) }) {

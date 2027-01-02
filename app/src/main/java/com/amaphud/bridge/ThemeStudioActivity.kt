@@ -1,6 +1,7 @@
 package com.amaphud.bridge
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -244,8 +245,18 @@ class ThemeStudioActivity : Activity() {
         btnRedo.setOnClickListener { if (state.redo()) { renderAll(); say("已重做") } }
         findViewById<Button>(R.id.studioAddNode).setOnClickListener {
             val parent = state.selectedId.takeIf { it.isNotEmpty() && state.draft.nodes.none { n -> n.id == it && n.locked } }.orEmpty()
-            val id = state.addNode("GUIDE_ARROW", parent)
-            if (id != null) { renderAll(); say("已添加子节点：$id") } else say("无法添加：节点数已达上限")
+            val parentLabel = if (parent.isEmpty()) ""
+                else state.draft.nodes.firstOrNull { it.id == parent }?.let { compName(it.component) } ?: ""
+            val comps = ThemeNodeSpec.COMPONENTS
+            AlertDialog.Builder(this)
+                .setTitle(if (parentLabel.isEmpty()) "添加根级节点" else "添加子节点到「$parentLabel」")
+                .setItems(comps.map { compName(it) }.toTypedArray()) { _, which ->
+                    val id = state.addNode(comps[which], parent)
+                    if (id != null) { renderAll(); say("已添加${compName(comps[which])}：$id") }
+                    else say("无法添加：节点数已达上限")
+                }
+                .setNegativeButton("取消", null)
+                .show()
         }
         findViewById<Button>(R.id.studioAddGroup).setOnClickListener {
             val parent = state.selectedId.takeIf { it.isNotEmpty() }.orEmpty()
