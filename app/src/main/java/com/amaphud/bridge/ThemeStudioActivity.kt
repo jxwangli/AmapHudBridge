@@ -48,11 +48,11 @@ class ThemeStudioActivity : Activity() {
     private lateinit var nameEdit: EditText
     private lateinit var compSpinner: Spinner
     private lateinit var parentSpinner: Spinner
-    private lateinit var nodeFields: Map<String, EditText>
+    private lateinit var nodeFields: LinkedHashMap<String, EditText>
     private lateinit var visibleCheck: CheckBox
     private lateinit var lockedCheck: CheckBox
     private lateinit var paletteSpinner: Spinner
-    private lateinit var paletteFields: Map<String, EditText>
+    private lateinit var paletteFields: LinkedHashMap<String, EditText>
     private lateinit var layoutSpinner: Spinner
     private lateinit var displayFields: Map<String, EditText>
     private lateinit var displayChecks: Map<String, CheckBox>
@@ -101,6 +101,45 @@ class ThemeStudioActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /** 颜色输入行：左侧实时色块 + 右侧色值输入框（所见即所填，不再只看 #RRGGBB 符号） */
+    private fun colorRow(label: String): Pair<LinearLayout, EditText> {
+        val et = field(label)
+        val swatch = View(this).apply {
+            setBackgroundColor(android.graphics.Color.parseColor("#D8DCE4"))
+        }
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val t = s?.toString()?.trim().orEmpty()
+                swatch.setBackgroundColor(
+                    if (t.isEmpty()) android.graphics.Color.parseColor("#D8DCE4")
+                    else try { android.graphics.Color.parseColor(t) } catch (e: Exception) {
+                        android.graphics.Color.parseColor("#D8DCE4")
+                    }
+                )
+            }
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(
+                swatch,
+                LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) }
+            )
+            addView(
+                et,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+        }
+        return row to et
     }
 
     private fun section(text: String) {
@@ -162,9 +201,17 @@ class ThemeStudioActivity : Activity() {
         nodeFields = linkedMapOf(
             "X" to field("X"), "Y" to field("Y"), "宽" to field("宽度"), "高" to field("高度"),
             "锚点" to field("锚点 0..8"), "层序" to field("Z 层序"), "字号" to field("字号 0=默认"),
-            "日色" to field("日间覆盖色"), "夜色" to field("夜间覆盖色"), "条件" to field("显示条件：留空=总显示；可填 day/night/navigating/cruise，用+组合"),
         )
         for (et in nodeFields.values) props.addView(et)
+        val dayRow = colorRow("日间覆盖色（#RRGGBB / #AARRGGBB，留空=跟随配色）")
+        nodeFields["日色"] = dayRow.second
+        props.addView(dayRow.first)
+        val nightRow = colorRow("夜间覆盖色（留空=跟随配色）")
+        nodeFields["夜色"] = nightRow.second
+        props.addView(nightRow.first)
+        val condEt = field("显示条件：留空=总显示；可填 day/night/navigating/cruise，用+组合")
+        nodeFields["条件"] = condEt
+        props.addView(condEt)
         visibleCheck = CheckBox(this).apply { text = "可见"; isChecked = true; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         lockedCheck = CheckBox(this).apply { text = "锁定（禁止拖动）"; textSize = 12f; setTextColor(android.graphics.Color.parseColor("#17181C")) }
         props.addView(visibleCheck)
@@ -180,9 +227,13 @@ class ThemeStudioActivity : Activity() {
             adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item, listOf("日间配色", "夜间配色"))
         }
         props.addView(paletteSpinner)
-        paletteFields = paletteLabels.entries.associate { (key, label) ->
-            key to field(label, "")
-        }.toMap(LinkedHashMap())
+        paletteFields = LinkedHashMap<String, EditText>().also { fields ->
+            for ((key, label) in paletteLabels) {
+                val row = colorRow(label)
+                fields[key] = row.second
+                props.addView(row.first)
+            }
+        }
         for (et in paletteFields.values) props.addView(et)
         props.addView(Button(this).apply {
             text = "应用配色"
