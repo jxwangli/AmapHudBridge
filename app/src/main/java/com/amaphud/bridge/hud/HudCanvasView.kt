@@ -20,6 +20,7 @@ import com.amaphud.bridge.theme.ThemeSpec
 import org.wulingcluster.sdk.NavMode
 import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -42,6 +43,13 @@ class HudCanvasView @JvmOverloads constructor(
     private val colorCache = HashMap<String, Int>(64)
     private var pinnedAlert: AlertItem? = null
     private var pinnedUntilMs = 0L
+
+    // ---- 帧间插值：距离/进度/车速等连续量缓动过渡，其余字段随新帧直达 ----
+    private var animFrom: HudFrame? = null
+    private var animTo: HudFrame = HudFrame.EMPTY
+    private var animStartMs = 0L
+    private var animRunning = false
+    private var lastShown: HudFrame = HudFrame.EMPTY
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
@@ -71,6 +79,17 @@ class HudCanvasView @JvmOverloads constructor(
         } else if (pinnedAlert != null && now >= pinnedUntilMs) {
             pinnedAlert = null
         }
+        // 高德帧率 1~5Hz，连续量在 220ms 内缓动到新值，避免数字硬跳
+        val shownNow = lastShown
+        if (canSmooth(shownNow, frame)) {
+            animFrom = shownNow
+            animStartMs = now
+            animRunning = true
+            postInvalidateOnAnimation()
+        } else {
+            animRunning = false
+        }
+        animTo = frame
         this.frame = frame
         // 随帧主题串通常每帧相同：缓存已解析结果，避免持续导航时每帧重复解析主题 JSON
         val parsed = when {
@@ -86,6 +105,18 @@ class HudCanvasView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (animRunning) {
+            val from = animFrom
+            if (from == null) {
+                animRunning = false
+            } else {
+                val t = ((SystemClock.uptimeMillis() - animStartMs) / SMOOTH_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                this.frame = blend(from, animTo, smoothstep(t))
+                if (t >= 1f) animRunning = false else postInvalidateOnAnimation()
+            }
+        }
+        if (!animRunning) this.frame = animTo
+        lastShown = this.frame
         super.onDraw(canvas)
         val night = theme.isNight(frame.dayNight)
         val pal = theme.resolvedPalette(night)
@@ -797,8 +828,41 @@ class HudCanvasView @JvmOverloads constructor(
         else -> null
     }
 
+    /** 连续量只在「行进方向合理」时平滑：距离递减、进度递增；换路/重规划/模式切换直接跳变。 */
+    private fun canSmooth(from: HudFrame, to: HudFrame): Boolean {
+        if (from.type != HudFrame.TYPE_NAV || to.type != HudFrame.TYPE_NAV) return false
+        if (from.mode != to.mode) return false
+        // 引导图标/路名变化属于关键视觉跳变，立即切换不做过渡
+        if (from.turnIcon != to.turnIcon || from.road != to.road || from.nextRoad != to.nextRoad) return false
+        if (to.segRemainDis > from.segRemainDis || to.routeRemainDis > from.routeRemainDis) return false
+        if (to.turnProgressPercent < from.turnProgressPercent) return false
+        if (to.tmcTraveledPercent < from.tmcTraveledPercent) return false
+        val changed = from.segRemainDis != to.segRemainDis || from.routeRemainDis != to.routeRemainDis ||
+            from.turnProgressPercent != to.turnProgressPercent || from.tmcTraveledPercent != to.tmcTraveledPercent ||
+            from.speedKmh != to.speedKmh || from.cameraDistanceMeters != to.cameraDistanceMeters ||
+            from.safetyDistanceMeters != to.safetyDistanceMeters
+        return changed
+    }
+
+    private fun smoothstep(t: Float): Float = t * t * (3f - 2f * t)
+
+    /** 只对连续量插值，其余字段直接取目标帧。 */
+    private fun blend(from: HudFrame, to: HudFrame, t: Float): HudFrame {
+        fun lerp(a: Int, b: Int): Int = a + ((b - a) * t).roundToInt()
+        return to.copy(
+            segRemainDis = lerp(from.segRemainDis, to.segRemainDis),
+            routeRemainDis = lerp(from.routeRemainDis, to.routeRemainDis),
+            turnProgressPercent = lerp(from.turnProgressPercent, to.turnProgressPercent),
+            tmcTraveledPercent = lerp(from.tmcTraveledPercent, to.tmcTraveledPercent),
+            speedKmh = lerp(from.speedKmh, to.speedKmh),
+            cameraDistanceMeters = lerp(from.cameraDistanceMeters, to.cameraDistanceMeters),
+            safetyDistanceMeters = lerp(from.safetyDistanceMeters, to.safetyDistanceMeters),
+        )
+    }
+
     companion object {
         private const val ALERT_MIN_HOLD_MS = 1_200L
+        private const val SMOOTH_DURATION_MS = 220L
         private const val TONE_INFO = 0
         private const val TONE_CAUTION = 1
         private const val TONE_DANGER = 2
