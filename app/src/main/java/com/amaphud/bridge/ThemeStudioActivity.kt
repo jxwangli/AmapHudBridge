@@ -56,6 +56,8 @@ class ThemeStudioActivity : Activity() {
     private lateinit var displayFields: Map<String, EditText>
     private lateinit var displayChecks: Map<String, CheckBox>
     private var updatingProps = false
+    /** 父节点下拉的真实 id 选项（显示为「中文名 · id」，提交时按下标映射回 id） */
+    private var parentChoices: List<String> = listOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -399,11 +401,16 @@ class ThemeStudioActivity : Activity() {
         nameEdit.setText(state.draft.name)
         val comps = ThemeNodeSpec.COMPONENTS
         compSpinner.setSelection(node?.let { comps.indexOf(it.component) }?.coerceAtLeast(0) ?: 0)
-        val parentIds = listOf("<根节点>") + state.draft.nodes
+        val parentIds = listOf("") + state.draft.nodes
             .filter { it.id != node?.id }
             .map { it.id }
             .let { ids -> (ids + listOfNotNull(node?.parentId?.takeIf { it.isNotEmpty() })).distinct() }
-        parentSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, parentIds)
+        parentChoices = parentIds
+        val parentLabels = parentIds.map { id ->
+            if (id.isEmpty()) "<根节点>"
+            else "${compName(state.draft.nodes.firstOrNull { n -> n.id == id }?.component ?: id)} · $id"
+        }
+        parentSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, parentLabels)
         val parentIdx = node?.let { parentIds.indexOf(it.parentId) }?.coerceAtLeast(0) ?: 0
         parentSpinner.setSelection(parentIdx)
         // 适配器替换后立即 setSelection 常在布局阶段被重置为 0，布局完成后再回显父节点
@@ -446,7 +453,7 @@ class ThemeStudioActivity : Activity() {
         if (id.isEmpty()) return
         val current = state.selectedNode ?: return
         val comp = ThemeNodeSpec.COMPONENTS[compSpinner.selectedItemPosition.coerceIn(0, ThemeNodeSpec.COMPONENTS.lastIndex)]
-        val parentId = if (parentSpinner.selectedItemPosition == 0) "" else parentSpinner.selectedItem.toString()
+        val parentId = parentChoices.getOrNull(parentSpinner.selectedItemPosition).orEmpty()
         val newName = nameEdit.text.toString().trim().take(48).ifEmpty { state.draft.name }
         val updated = current.copy(
             component = comp,
